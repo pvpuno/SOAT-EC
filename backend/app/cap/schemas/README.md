@@ -16,8 +16,8 @@
 El contenido se obtuvo con una herramienta de lectura web de la URL oficial (que sirvió el XML) y se
 guardó en este archivo.
 
-**Consecuencia:** el SHA-256 de arriba es el de *esta copia*. Puede diferir byte a byte del archivo
-original de OASIS por espacios en blanco o saltos de línea, aunque el contenido XML sea el mismo.
+**Verificado el 2026-12-19 con descarga directa: el SHA-256 de la descarga oficial es IDÉNTICO al
+de esta copia (ver sección inferior). La copia local es byte a byte el archivo oficial de OASIS.**
 **Antes de producción, verifícalo con una descarga directa:**
 
 ```bash
@@ -36,6 +36,7 @@ reemplaza la copia por la descarga directa.
 3. `targetNamespace` = `urn:oasis:names:tc:emergency:cap:1.2`.
 4. `xmllint --noout cap_1_2.xsd` → bien formado.
 5. `lxml.etree.XMLSchema(...)` lo compila sin errores.
+6. 2026-12-19: descarga directa de OASIS con `curl` → SHA-256 idéntico (ver sección inferior).
 
 ## Restricciones del esquema que importan al generador
 
@@ -45,3 +46,16 @@ reemplaza la copia por la descarga directa.
 - Esta copia **no declara `ds:Signature`**: el CAP ya firmado no valida contra ella. El flujo es
   validar contra el XSD **antes** de firmar y verificar la integridad criptográficamente
   (`app/cap/signer.py`).
+
+## Verificación con descarga directa (2026-12-19) ✅
+
+```bash
+curl -fsSL http://docs.oasis-open.org/emergency/cap/v1.2/CAP-v1.2.xsd -o /tmp/oasis.xsd
+sha256sum /tmp/oasis.xsd backend/app/cap/schemas/cap_1_2.xsd
+# b7798ef25868b068c97b268bda02d067c7d4ba9373adc5638bf37105804ee723  (ambos)
+```
+
+Resultado: **idénticos byte a byte** (10 098 bytes). Para repetir la verificación de forma
+automática: `cd backend && python scripts/verify_xsd.py` (0 = idénticos/equivalentes, 1 = difieren,
+2 = descarga fallida). Si algún día difieren, el script indica si son equivalentes al canonicalizar
+(el XML es el mismo pero no los bytes) o difieren en contenido.
