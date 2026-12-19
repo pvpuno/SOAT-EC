@@ -15,7 +15,7 @@
 - [x] Generador CAP 1.2 validado contra el XSD oficial, con `[NO OFICIAL]`, 911, polígonos lat,lon y `sent` en -05:00
 - [x] **CAP `Update`/`Cancel` con `<references>`**: las hijas `Update`/`Cancel` (`parent_alert_id`) nacen `pending` con su propia aprobación y el generador las valida contra el XSD
 - [x] Firma XMLDSig del CAP (enveloped RSA-SHA256 con par clave/certificado configurado; se valida contra el XSD **antes** de firmar porque la copia local no declara `ds:Signature`)
-- [ ] Verificar el SHA-256 del XSD con una descarga directa (ver `backend/app/cap/schemas/README.md`)
+- [x] Verificar el SHA-256 del XSD con descarga directa (2026-12-19: idéntico al oficial; repetible con `python backend/scripts/verify_xsd.py`)
 - [x] Cola de moderación por API (listar, detalle, aprobar, rechazar con motivo), auditoría, roles y JWT
 - [x] Worker de despacho de aprobadas y vencimiento de alertas (`scripts/worker.py`, canales simulados)
 - [x] **Regla de dos personas** para `severe`/`extreme` y para respuesta `Evacuate`, con quórum garantizado por la BD (trigger)
