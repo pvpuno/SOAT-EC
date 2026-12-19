@@ -454,6 +454,7 @@ Ejemplo (el polígono es ilustrativo):
 | POST | `/api/v1/alerts/{id}/approve` | Aprobar | approver |
 | POST | `/api/v1/alerts/{id}/reject` | Rechazar (motivo obligatorio) | approver |
 | POST | `/api/v1/alerts/{id}/cancel` | Cancelar (emite CAP `Cancel`) | approver |
+| POST | `/api/v1/alerts/{id}/update` | Actualizar/escalar publicado (emite CAP `Update`) | approver |
 | POST | `/api/v1/rules` | Crear regla | admin |
 | PUT | `/api/v1/rules/{id}` | Editar (incrementa `version`) | admin |
 | GET | `/api/v1/readings?station_id=…&from=…&to=…` | Serie temporal | operator+ |

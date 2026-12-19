@@ -1,17 +1,18 @@
 """API de autenticación, moderación y endpoints públicos contra PostGIS real."""
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import jwt
 import pytest
 from fastapi.testclient import TestClient
+from lxml import etree
 from sqlalchemy import text
 
 from app.api.deps import get_now, get_session
 from app.auth import create_token, hash_password
-from app.cap.generator import validate_cap_xml
+from app.cap.generator import NS, validate_cap_xml
 from app.config import Settings
-from app.db.models import Moderator
+from app.db.models import Alert, Moderator
 from app.dispatcher.base import (
     DispatchError,
     MockChannel,
@@ -322,3 +323,78 @@ def test_ops_y_about(client):
     assert client.get("/readyz").json()["status"] == "ready"
     about = client.get("/api/v1/about").json()
     assert about["official"] is False and "NO OFICIAL" in about["disclaimer"]
+
+
+# ------------------------------------------------------------------ Update / Cancel
+
+
+def approve_existing(client, alert, names):
+    """Aprueba con moderadores YA creados (publish ya insertó ana/beto; solo login)."""
+    for n in names[: alert.approvals_required]:
+        token = login(client, n).json()["access_token"]
+        r = client.post(f"{M}/alerts/{alert.id}/approve",
+                        headers={"Authorization": f"Bearer {token}"})
+        assert r.status_code == 200, r.text
+
+
+def test_api_cancel_publicada_flujo_hasta_despacho(client, s):
+    a, now = publish(client, s)
+    h = auth(client, s, "dana")  # solicitante nuevo; ana/beto ya existen de publish()
+    r = client.post(f"{M}/alerts/{a.id}/cancel", headers=h, json={"reason": "falsa alarma"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["msg_type"] == "Cancel" and body["status"] == "pending"
+    assert body["parent_alert_id"] == str(a.id)
+    assert len(client.get("/api/v1/alerts?status=active").json()["alerts"]) == 1  # aún activo
+
+    child = s.get(Alert, UUID(body["id"]))
+    approve_existing(client, child, ("ana", "beto"))  # la hija conserva el quórum de la original
+    push = MockChannel("push")
+    dispatch_approved(s, {"push": push}, now + timedelta(minutes=2))
+    s.commit()
+    assert child.status == "cancelled" and a.status == "cancelled"
+    assert client.get("/api/v1/alerts?status=active").json()["alerts"] == []
+    assert client.get(f"/api/v1/alerts/{a.cap_identifier}/cap").status_code == 404
+    sent = etree.fromstring(push.sent[-1]["cap_xml"].encode())
+    assert sent.findtext("c:msgType", namespaces={"c": NS}) == "Cancel"
+
+
+def test_api_update_escala_a_evacuate_con_dos_aprobaciones(client, s):
+    a, now = publish(client, s)
+    h = auth(client, s, "dana")  # solicitante nuevo; ana/beto ya existen de publish()
+    r = client.post(f"{M}/alerts/{a.id}/update", headers=h,
+                    json={"reason": "sube el nivel", "response_type": "Evacuate"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["msg_type"] == "Update" and body["response_type"] == "Evacuate"
+    assert body["approvals_required"] == 2 and body["status"] == "pending"
+
+    child = s.get(Alert, UUID(body["id"]))
+    approve_existing(client, child, ("ana", "beto"))
+    assert child.status == "approved"
+    dispatch_approved(s, {"push": MockChannel("push")}, now + timedelta(minutes=2))
+    s.commit()
+    assert child.status == "sent"
+    (item,) = client.get("/api/v1/alerts?status=active").json()["alerts"]
+    assert item["cap_identifier"] == child.cap_identifier  # la lista pública muestra el Update
+
+    assert client.post(f"{M}/alerts/{a.id}/update", headers=h,
+                       json={"reason": "sin cambios"}).status_code == 409
+    assert client.post(f"{M}/alerts/{a.id}/update", headers=h,
+                       json={"reason": "valor malo", "response_type": "Huir"}).status_code == 422
+
+
+def test_api_update_cancel_solo_publicadas_y_con_roles(client, s):
+    a, _ = pending(s)  # pending: no publicada
+    h = auth(client, s, "ana")
+    assert client.post(f"{M}/alerts/{a.id}/cancel", headers=h,
+                       json={"reason": "motivo válido"}).status_code == 409
+    assert client.post(f"{M}/alerts/{a.id}/update", headers=h,
+                       json={"reason": "motivo válido", "severity": "extreme"}).status_code == 409
+    assert client.post(f"{M}/alerts/{uuid4()}/cancel", headers=h,
+                       json={"reason": "motivo válido"}).status_code == 404
+    hv = auth(client, s, "vera", "viewer")
+    assert client.post(f"{M}/alerts/{a.id}/cancel", headers=hv,
+                       json={"reason": "motivo válido"}).status_code == 403
+    assert client.post(f"{M}/alerts/{a.id}/update", headers=hv,
+                       json={"reason": "motivo válido", "severity": "extreme"}).status_code == 403

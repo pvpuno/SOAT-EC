@@ -14,13 +14,22 @@ from app.api.deps import (
     get_now,
     get_session,
 )
-from app.api.schemas import AlertModeration, AlertModerationDetail, AuditEntry, RejectIn
+from app.api.schemas import AlertModeration, AlertModerationDetail, AuditEntry, RejectIn, UpdateIn
 from app.db.models import Alert, AlertApproval, AuditLog, Moderator
-from app.moderation import AlertExpired, AlertNotFound, ModerationError, approve_alert, reject_alert
+from app.moderation import (
+    AlertExpired,
+    AlertNotFound,
+    ModerationError,
+    approve_alert,
+    create_cancel,
+    create_update,
+    reject_alert,
+)
 
 router = APIRouter(prefix="/api/v1/moderation", tags=["moderación"])
 SLA_SECONDS = 180  # SPEC §7.4: a los 3 min la propuesta se considera fuera de SLA
-STATUSES = {"pending", "approved", "rejected", "expired", "sending", "sent", "partial", "failed"}
+STATUSES = {"pending", "approved", "rejected", "expired", "sending", "sent", "partial", "failed",
+            "cancelled"}
 
 
 def _zone_codes(session: Session, alert_ids: list[UUID]) -> dict[UUID, list[str]]:
@@ -127,6 +136,37 @@ def reject(
 ):
     """Rechaza una alerta pendiente; el motivo queda en la auditoría."""
     a = _decide(session, reject_alert, alert_id, mod.username, body.reason, now,
+                ip=client_ip(request))
+    return _view(a, _zone_codes(session, [a.id])[a.id], _approvals(session, [a.id])[a.id], now)
+
+
+@router.post("/alerts/{alert_id}/cancel", response_model=AlertModeration)
+def cancel(
+    alert_id: UUID, body: RejectIn, request: Request,
+    mod: Moderator = AS_APPROVER,
+    session: Session = Depends(get_session),
+    now: datetime = Depends(get_now),
+):
+    """Cancela un aviso PUBLICADO: crea una hija `Cancel` que requiere aprobación (con el quórum
+    de la original). Al despacharse se envía CAP `Cancel` con <references> y el aviso deja de
+    listarse como activo. NO envía nada por sí mismo: lo hace el worker."""
+    a = _decide(session, create_cancel, alert_id, mod.username, body.reason, now,
+                ip=client_ip(request))
+    return _view(a, _zone_codes(session, [a.id])[a.id], _approvals(session, [a.id])[a.id], now)
+
+
+@router.post("/alerts/{alert_id}/update", response_model=AlertModeration)
+def update(
+    alert_id: UUID, body: UpdateIn, request: Request,
+    mod: Moderator = AS_APPROVER,
+    session: Session = Depends(get_session),
+    now: datetime = Depends(get_now),
+):
+    """Actualiza/escala un aviso PUBLICADO (p. ej. Prepare → Evacuate): crea una hija `Update`
+    con su propia ronda de aprobaciones. Al despacharse se envía CAP `Update` con <references>.
+    NO envía nada por sí mismo: lo hace el worker."""
+    changes = body.model_dump(exclude={"reason"}, exclude_unset=True)
+    a = _decide(session, create_update, alert_id, mod.username, body.reason, changes, now,
                 ip=client_ip(request))
     return _view(a, _zone_codes(session, [a.id])[a.id], _approvals(session, [a.id])[a.id], now)
 

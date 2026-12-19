@@ -54,6 +54,22 @@ def _requested_channels(session: Session, alert: Alert, available: dict[str, Cha
     return list(available)
 
 
+def _cancel_chain(session: Session, alert: Alert, now: datetime) -> None:
+    """Al despacharse un `Cancel`, cierra también los ancestros publicados de la cadena."""
+    parent_id = alert.parent_alert_id
+    while parent_id is not None:
+        parent = session.get(Alert, parent_id)
+        if parent is None:
+            return
+        if parent.status in ("approved", "sent", "partial"):
+            before = parent.status
+            parent.status = "cancelled"
+            session.add(AuditLog(actor="system:dispatcher", role="system", action="cancel",
+                                 entity="alert", entity_id=str(parent.id), ts=now,
+                                 before={"status": before}, after={"status": "cancelled"}))
+        parent_id = parent.parent_alert_id
+
+
 def dispatch_alert(
     session: Session, alert: Alert, channels: dict[str, Channel], now: datetime,
     settings: Settings | None = None,
@@ -85,6 +101,9 @@ def dispatch_alert(
                                    detail={"error": type(exc).__name__}))
     alert.status = "sent" if delivered and not failed else "partial" if delivered else "failed"
     alert.sent_at = now if delivered else None
+    if alert.msg_type == "Cancel" and delivered:
+        alert.status = "cancelled"  # el Cancel se envió: el aviso deja de estar activo
+        _cancel_chain(session, alert, now)
     session.add(AuditLog(actor="system:dispatcher", role="system", action="dispatch",
                          entity="alert", entity_id=str(alert.id), ts=now,
                          after={"status": alert.status, "delivered": delivered, "failed": failed}))

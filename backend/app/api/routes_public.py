@@ -5,7 +5,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.api.deps import get_app_settings, get_now, get_session
 from app.api.schemas import AlertPublic, AlertsPublicOut
@@ -25,10 +25,19 @@ def public_alerts(
     settings: Settings = Depends(get_app_settings),
     now: datetime = Depends(get_now),
 ):
-    """Avisos comunitarios vigentes (ya aprobados y despachados). NO OFICIAL."""
+    """Avisos comunitarios vigentes (ya aprobados y despachados). NO OFICIAL.
+
+    Si existe un `Update` publicado de la cadena, solo se muestra el mensaje más reciente: el
+    antecesor queda oculto. Los `Cancel` despachados ponen la cadena en `cancelled`.
+    """
+    child = aliased(Alert)
+    superseded = select(child.id).where(child.parent_alert_id == Alert.id,
+                                        child.msg_type == "Update",
+                                        child.status.in_(PUBLISHED))
     rows = session.scalars(
         select(Alert).where(Alert.status.in_(PUBLISHED),
-                            (Alert.expires_at.is_(None)) | (Alert.expires_at > now))
+                            (Alert.expires_at.is_(None)) | (Alert.expires_at > now),
+                            ~superseded.exists())
         .order_by(Alert.sent_at.desc())).all()
     zmap: dict = {a.id: [] for a in rows}
     if rows:
