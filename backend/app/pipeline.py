@@ -8,6 +8,7 @@ from app.db.models import Alert
 from app.ingestor.inamhi import InamhiClient
 from app.ingestor.scheduler import PollSummary, poll_all
 from app.rule_engine.evaluator import run_rules_for_station
+from app.watchdog import report_stale_stations
 
 
 @dataclass
@@ -22,4 +23,5 @@ def run_cycle(session: Session, client: InamhiClient, now: datetime | None = Non
     out = CycleSummary(poll)
     for code in poll.touched:
         out.alerts += run_rules_for_station(session, code, now)
+    report_stale_stations(session, now)  # watchdog SPEC §7.5 en cada ciclo
     return out

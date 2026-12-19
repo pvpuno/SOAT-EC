@@ -11,7 +11,7 @@
 ## Fase 2 — Núcleo
 - [x] Evaluador: umbral efectivo por zona, ventana móvil, histéresis, dedup y cooldown (SPEC §7)
 - [ ] CAP `Update`/`Cancel` **automáticos** desde el motor de reglas: renovar o escalar cuando una alerta vigente sube de severidad (hoy el evento sostenido no re-alerta hasta re-armarse)
-- [ ] Watchdog de estaciones obsoletas con métrica `stations_stale_total` (hoy solo se ignoran)
+- [x] Watchdog de estaciones obsoletas: reporta en `audit_log` (1 vez por estación y 24 h) y expone `stations_stale_total` en `/metrics`; avisar a operadores por push/SMS queda para la Fase C
 - [x] Generador CAP 1.2 validado contra el XSD oficial, con `[NO OFICIAL]`, 911, polígonos lat,lon y `sent` en -05:00
 - [x] **CAP `Update`/`Cancel` con `<references>`**: las hijas `Update`/`Cancel` (`parent_alert_id`) nacen `pending` con su propia aprobación y el generador las valida contra el XSD
 - [x] Firma XMLDSig del CAP (enveloped RSA-SHA256 con par clave/certificado configurado; se valida contra el XSD **antes** de firmar porque la copia local no declara `ds:Signature`)
