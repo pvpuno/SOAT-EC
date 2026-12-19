@@ -1,0 +1,25 @@
+"""Un ciclo completo: sondear fuentes -> evaluar reglas de las estaciones con datos nuevos."""
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from app.db.models import Alert
+from app.ingestor.inamhi import InamhiClient
+from app.ingestor.scheduler import PollSummary, poll_all
+from app.rule_engine.evaluator import run_rules_for_station
+
+
+@dataclass
+class CycleSummary:
+    poll: PollSummary
+    alerts: list[Alert] = field(default_factory=list)
+
+
+def run_cycle(session: Session, client: InamhiClient, now: datetime | None = None) -> CycleSummary:
+    now = now or datetime.now(UTC)
+    poll = poll_all(session, client, now)
+    out = CycleSummary(poll)
+    for code in poll.touched:
+        out.alerts += run_rules_for_station(session, code, now)
+    return out
