@@ -13,7 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.cap.generator import generate_for_alert
-from app.config import Settings
+from app.cap.signer import sign_cap_xml
+from app.config import Settings, get_settings
 from app.db.models import Alert, AlertEvent, AuditLog, Rule
 
 
@@ -83,7 +84,11 @@ def dispatch_alert(
                              before={"status": "approved"}, after={"status": "expired"}))
         session.flush()
         raise DispatchError("la alerta aprobada ya venció; no se envía")
-    alert.cap_xml = generate_for_alert(session, alert, now, settings)
+    settings = settings or get_settings()
+    alert.cap_xml = generate_for_alert(session, alert, now, settings)  # validado contra XSD
+    if settings.cap_private_key_pem and settings.cap_cert_pem:
+        alert.cap_xml = sign_cap_xml(alert.cap_xml, settings.cap_private_key_pem,
+                                     settings.cap_cert_pem)  # SPEC §8: firmar DESPUÉS de validar
     alert.status = "sending"
     delivered: list[str] = []
     failed: list[str] = []

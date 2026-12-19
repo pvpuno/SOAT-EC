@@ -402,7 +402,7 @@ Requisitos:
 - `expires` calculado con `ttl_hours`.
 - `msgType = Update | Cancel` incluyen `<references>` (`sender,identifier,sent`).
 - Idioma: un `<info>` por idioma (`es-EC`, `qu`, `jiv`) cuando existan plantillas.
-- Firma XMLDSig con clave institucional (`signer.py`); el gateway ARCOTEL la valida.
+- Firma XMLDSig con `signer.py` (enveloped RSA-SHA256): en comunidad con par clave/certificado auto firmados (`CAP_PRIVATE_KEY_PEM` + `CAP_CERT_PEM`); el gateway ARCOTEL la validaría con su PKI institucional. La copia local del XSD no declara `ds:Signature`: validar ANTES de firmar.
 - Validación XSD **antes** de firmar y de enviar. Descargar `CAP-v1.2.xsd` del sitio de OASIS y versionarlo en el repo.
 - `status`: `Actual` en producción; `Test` en entornos no productivos (`config.CAP_STATUS`) para que nunca salgan alertas reales desde dev/staging.
 

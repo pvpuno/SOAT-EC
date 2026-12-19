@@ -15,6 +15,7 @@ dependencies = [
   "lxml>=5.2",
   "redis>=5.0",
   "pyjwt>=2.8",
+  "signxml>=5.0",
 ]
 
 [project.optional-dependencies]
