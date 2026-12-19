@@ -42,3 +42,6 @@ reemplaza la copia por la descarga directa.
 - `sent`, `effective`, `onset`, `expires` exigen desfase numérico (`-05:00`); **`Z` no es válido**.
 - El orden de los elementos es estricto (`xs:sequence`).
 - `<info>` y `<area>` son opcionales en el esquema; el generador de SOAT-EC los exige por política.
+- Esta copia **no declara `ds:Signature`**: el CAP ya firmado no valida contra ella. El flujo es
+  validar contra el XSD **antes** de firmar y verificar la integridad criptográficamente
+  (`app/cap/signer.py`).

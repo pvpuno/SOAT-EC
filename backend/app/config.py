@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     disclaimer: str = DISCLAIMER_ES
     cap_sender_name: str = "SOAT-EC (comunidad, NO OFICIAL)"
 
+    # Firma XMLDSig del CAP (SPEC §8): si AMBOS están definidos, el worker firma al despachar.
+    # En comunidad se usa un par clave RSA + certificado X509 auto firmado (ver .env.example).
+    cap_private_key_pem: str | None = None
+    cap_cert_pem: str | None = None
+
     # Aplica a ambas rutas: fuera de prod, los CAP salen como Test
     @property
     def cap_status(self) -> str:
