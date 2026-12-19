@@ -20,7 +20,7 @@
 - [x] Worker de despacho de aprobadas y vencimiento de alertas (`scripts/worker.py`, canales simulados)
 - [x] **Regla de dos personas** para `severe`/`extreme` y para respuesta `Evacuate`, con quórum garantizado por la BD (trigger)
 - [x] Escalar de `Prepare` a `Evacuate` sobre un aviso ya publicado: `POST /moderation/alerts/{id}/update` crea la hija `Update` (dos personas si aplica) y el worker emite CAP `Update`
-- [ ] Limitación de tasa por IP en `/auth/login` (hoy solo hay bloqueo de cuenta tras 5 fallos)
+- [x] Limitación de tasa por IP en `/auth/login`: intentos fallidos por IP en ventana deslizante contando `audit_log` (429 + Retry-After, configurable con `LOGIN_IP_MAX_FAILED`/`LOGIN_IP_WINDOW_MIN`); el bloqueo de cuenta tras 5 fallos se mantiene
 - [x] Cancelar un aviso ya publicado: `POST /moderation/alerts/{id}/cancel`; al despacharse el CAP `Cancel`, la cadena queda `cancelled`
 - [ ] Escalamiento de pendientes fuera de SLA (hoy solo se marca `sla_breached`)
 - [x] Dispatcher simulado (solo alertas aprobadas; `partial`/`failed` por canal) y aprobación por moderador

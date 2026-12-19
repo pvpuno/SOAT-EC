@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from lxml import etree
 from sqlalchemy import text
 
-from app.api.deps import get_now, get_session
+from app.api.deps import get_app_settings, get_client_ip, get_now, get_session
 from app.auth import create_token, hash_password
 from app.cap.generator import NS, validate_cap_xml
 from app.config import Settings
@@ -398,3 +398,45 @@ def test_api_update_cancel_solo_publicadas_y_con_roles(client, s):
                        json={"reason": "motivo válido"}).status_code == 403
     assert client.post(f"{M}/alerts/{a.id}/update", headers=hv,
                        json={"reason": "motivo válido", "severity": "extreme"}).status_code == 403
+
+
+# ------------------------------------------------------------------ rate limit por IP
+
+
+def test_rate_limit_por_ip_429_con_retry_after_y_ventana(client, s):
+    app.dependency_overrides[get_client_ip] = lambda: "203.0.113.10"
+    app.dependency_overrides[get_app_settings] = lambda: Settings(login_ip_max_failed=3)
+    try:
+        for _ in range(3):
+            assert login(client, "no-existe", "incorrecta").status_code == 401
+        r = login(client, "no-existe", "incorrecta")
+        assert r.status_code == 429 and "Retry-After" in r.headers
+        later = datetime.now(UTC) + timedelta(minutes=2)
+        app.dependency_overrides[get_now] = lambda: later
+        assert login(client, "no-existe", "incorrecta").status_code == 401  # ventana pasada
+    finally:
+        for k in (get_client_ip, get_app_settings, get_now):
+            app.dependency_overrides.pop(k, None)
+
+
+def test_rate_limit_ocurre_antes_de_verificar_password(client, s):
+    make_mod(s, "ana")
+    app.dependency_overrides[get_client_ip] = lambda: "203.0.113.11"
+    app.dependency_overrides[get_app_settings] = lambda: Settings(login_ip_max_failed=2)
+    try:
+        assert login(client, "ana", "mala").status_code == 401
+        assert login(client, "ana", "mala").status_code == 401
+        r = login(client, "ana", PW)  # incluso con contraseña correcta: el límite va primero
+        assert r.status_code == 429 and "IP" in r.json()["detail"]
+    finally:
+        for k in (get_client_ip, get_app_settings):
+            app.dependency_overrides.pop(k, None)
+
+
+def test_rate_limit_se_omite_sin_ip_valida(client, s):
+    app.dependency_overrides[get_app_settings] = lambda: Settings(login_ip_max_failed=1)
+    try:
+        for _ in range(3):  # TestClient usa host 'testclient': client_ip devuelve None
+            assert login(client, "no-existe", "x").status_code == 401
+    finally:
+        app.dependency_overrides.pop(get_app_settings, None)
