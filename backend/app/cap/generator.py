@@ -7,7 +7,8 @@ Reglas de diseño (ver docs/MODO_COMUNITARIO.md):
   (convenio institucional) Y la alerta esté aprobada. En modo comunitario, `approved` significa
   "aprobada por un moderador de la comunidad", NO por SNGR, así que el prefijo se conserva.
 - `status` del CAP es `Actual` solo en producción; fuera de ella sale `Test`.
-- Pendiente (ROADMAP): msgType Update/Cancel con <references> y firma XMLDSig.
+- `msgType` `Update`/`Cancel` incluyen `<references>` con `sender,identifier,sent` del mensaje
+  anterior (SPEC §8). Pendiente (ROADMAP): firma XMLDSig.
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ TAG = "[NO OFICIAL]"
 REMINDER_911 = "Ante emergencia llame al 911."
 IDENTIFIER_RE = re.compile(r"^SOAT-EC-\d{8}-\d{4,}$")
 SENT_STATES = {"approved", "sending", "sent", "partial"}
+MSG_TYPES = {"Alert", "Update", "Cancel"}
 EVENT_CATEGORY = {"Landslide": "Geo", "Tsunami": "Geo"}  # el resto: Met
 
 
@@ -119,7 +121,7 @@ def _sub(parent: etree._Element, tag: str, value: str | None = None) -> etree._E
     return el
 
 
-def _require_fields(alert: Alert, zones: Sequence[ZoneGeo]) -> None:
+def _require_fields(alert: Alert, zones: Sequence[ZoneGeo], references: str | None) -> None:
     if not zones:
         raise CapError("la alerta no tiene zonas: no se genera CAP sin área")
     missing = [f for f in ("event", "severity", "urgency", "headline") if not getattr(alert, f)]
@@ -127,8 +129,11 @@ def _require_fields(alert: Alert, zones: Sequence[ZoneGeo]) -> None:
         raise CapError(f"faltan campos obligatorios en la alerta: {missing}")
     if not alert.cap_identifier or not IDENTIFIER_RE.match(alert.cap_identifier):
         raise CapError(f"identificador CAP inválido: {alert.cap_identifier!r}")
-    if (alert.msg_type or "Alert") != "Alert":
-        raise CapError("msgType Update/Cancel aún no implementado (requiere <references>)")
+    msg_type = alert.msg_type or "Alert"
+    if msg_type not in MSG_TYPES:
+        raise CapError(f"msgType inválido: {msg_type!r}")
+    if msg_type != "Alert" and not references:
+        raise CapError(f"msgType {msg_type} requiere <references> del mensaje anterior")
 
 
 def _check_sender(settings: Settings) -> None:
@@ -145,23 +150,31 @@ def generate_cap(
     now: datetime | None = None,
     settings: Settings | None = None,
     response_type: str | None = None,
+    references: str | None = None,
 ) -> str:
-    """Construye, valida contra el XSD y devuelve el CAP 1.2 como texto UTF-8."""
+    """Construye, valida contra el XSD y devuelve el CAP 1.2 como texto UTF-8.
+
+    `references` es obligatorio para `msgType` Update/Cancel: `sender,identifier,sent` del
+    mensaje anterior (SPEC §8).
+    """
     settings = settings or get_settings()
     now = now or datetime.now(UTC)
-    _require_fields(alert, zones)
+    _require_fields(alert, zones, references)
     _check_sender(settings)
     official = is_official(alert, settings)
+    msg_type = alert.msg_type or "Alert"
 
     root = etree.Element(f"{{{NS}}}alert", nsmap={None: NS})
     _sub(root, "identifier", alert.cap_identifier)
     _sub(root, "sender", settings.cap_sender)
     _sub(root, "sent", format_time(now))
     _sub(root, "status", settings.cap_status)
-    _sub(root, "msgType", "Alert")
+    _sub(root, "msgType", msg_type)
     _sub(root, "scope", "Public")
     if not official:
         _sub(root, "note", settings.disclaimer)
+    if msg_type != "Alert":
+        _sub(root, "references", references)
 
     info = _sub(root, "info")
     _sub(info, "language", "es-EC")
@@ -220,12 +233,28 @@ def ensure_identifier(session: Session, alert: Alert, now: datetime) -> str:
     return alert.cap_identifier
 
 
+def _references_for(
+    session: Session, alert: Alert, settings: Settings, now: datetime
+) -> str | None:
+    """Update/Cancel referencian el mensaje anterior: `sender,identifier,sent` (SPEC §8)."""
+    if (alert.msg_type or "Alert") == "Alert":
+        return None
+    if not alert.parent_alert_id:
+        raise CapError(f"msgType {alert.msg_type} requiere parent_alert_id")
+    parent = session.get(Alert, alert.parent_alert_id)
+    if parent is None or not parent.cap_identifier:
+        raise CapError("el mensaje anterior no existe o no tiene identificador CAP")
+    return f"{settings.cap_sender},{parent.cap_identifier},{format_time(parent.sent_at or now)}"
+
+
 def generate_for_alert(
     session: Session, alert: Alert, now: datetime | None = None, settings: Settings | None = None
 ) -> str:
     """Genera el CAP de una alerta persistida (zonas y tipo de respuesta desde la BD)."""
     now = now or datetime.now(UTC)
+    settings = settings or get_settings()
     ensure_identifier(session, alert, now)
     return generate_cap(
-        alert, load_alert_zones(session, alert), now=now, settings=settings
+        alert, load_alert_zones(session, alert), now=now, settings=settings,
+        references=_references_for(session, alert, settings, now),
     )

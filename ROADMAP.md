@@ -10,18 +10,18 @@
 
 ## Fase 2 — Núcleo
 - [x] Evaluador: umbral efectivo por zona, ventana móvil, histéresis, dedup y cooldown (SPEC §7)
-- [ ] CAP `Update`/`Cancel`: renovar o escalar una alerta vigente (hoy el evento sostenido no re-alerta hasta re-armarse)
+- [ ] CAP `Update`/`Cancel` **automáticos** desde el motor de reglas: renovar o escalar cuando una alerta vigente sube de severidad (hoy el evento sostenido no re-alerta hasta re-armarse)
 - [ ] Watchdog de estaciones obsoletas con métrica `stations_stale_total` (hoy solo se ignoran)
 - [x] Generador CAP 1.2 validado contra el XSD oficial, con `[NO OFICIAL]`, 911, polígonos lat,lon y `sent` en -05:00
-- [ ] **CAP `Update`/`Cancel` con `<references>`**: limitación conocida; el generador rechaza otro msgType que `Alert`
+- [x] **CAP `Update`/`Cancel` con `<references>`**: las hijas `Update`/`Cancel` (`parent_alert_id`) nacen `pending` con su propia aprobación y el generador las valida contra el XSD
 - [ ] Firma XMLDSig del CAP (el XSD ya admite el bloque `Signature`)
 - [ ] Verificar el SHA-256 del XSD con una descarga directa (ver `backend/app/cap/schemas/README.md`)
 - [x] Cola de moderación por API (listar, detalle, aprobar, rechazar con motivo), auditoría, roles y JWT
 - [x] Worker de despacho de aprobadas y vencimiento de alertas (`scripts/worker.py`, canales simulados)
 - [x] **Regla de dos personas** para `severe`/`extreme` y para respuesta `Evacuate`, con quórum garantizado por la BD (trigger)
-- [ ] Escalar de `Prepare` a `Evacuate` sobre un aviso ya publicado (requiere CAP `Update`); hoy `Evacuate` es una decisión de la regla desde el inicio
+- [x] Escalar de `Prepare` a `Evacuate` sobre un aviso ya publicado: `POST /moderation/alerts/{id}/update` crea la hija `Update` (dos personas si aplica) y el worker emite CAP `Update`
 - [ ] Limitación de tasa por IP en `/auth/login` (hoy solo hay bloqueo de cuenta tras 5 fallos)
-- [ ] Cancelar un aviso ya publicado (requiere CAP `Cancel`)
+- [x] Cancelar un aviso ya publicado: `POST /moderation/alerts/{id}/cancel`; al despacharse el CAP `Cancel`, la cadena queda `cancelled`
 - [ ] Escalamiento de pendientes fuera de SLA (hoy solo se marca `sla_breached`)
 - [x] Dispatcher simulado (solo alertas aprobadas; `partial`/`failed` por canal) y aprobación por moderador
 - [ ] Reintentos con backoff y circuit breaker por canal

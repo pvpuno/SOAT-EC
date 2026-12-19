@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +19,19 @@ class TokenOut(BaseModel):
 
 class RejectIn(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
+
+
+class UpdateIn(BaseModel):
+    """Cambios para escalar/corregir un aviso publicado; siempre con motivo auditado."""
+
+    reason: str = Field(min_length=5, max_length=500)
+    response_type: Literal["Shelter", "Evacuate", "Prepare", "Execute", "Avoid", "Monitor",
+                           "Assess", "AllClear", "None"] | None = None
+    severity: Literal["minor", "moderate", "severe", "extreme"] | None = None
+    urgency: Literal["Immediate", "Expected", "Future", "Past", "Unknown"] | None = None
+    headline: str | None = Field(default=None, min_length=1, max_length=500)
+    description: str | None = Field(default=None, max_length=5000)
+    instruction: str | None = Field(default=None, max_length=2000)
 
 
 class AlertPublic(BaseModel):
@@ -49,6 +62,8 @@ class AlertModeration(BaseModel):
     id: UUID
     cap_identifier: str
     status: str
+    msg_type: str  # Alert | Update | Cancel
+    parent_alert_id: UUID | None  # presente en las hijas Update/Cancel
     origin: str
     severity: str
     urgency: str

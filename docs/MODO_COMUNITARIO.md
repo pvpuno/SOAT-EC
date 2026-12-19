@@ -46,6 +46,6 @@ Quien opere una instancia es responsable del tratamiento: consentimiento explíc
 
 - Aprobar **no** envía: solo cambia el estado a `approved`. El worker despacha después y descarta lo vencido.
 - **Regla de dos personas:** `severe`, `extreme` o respuesta `Evacuate` exigen la aprobación de personas *distintas* (por defecto 2; `MIN_APPROVALS_HIGH_RISK`). La misma persona no puede aprobar dos veces, un solo rechazo veta, y la base de datos impide liberar una alerta sin quórum aunque falle el código. Severidades menores con `Prepare` requieren una aprobación.
-- **Etapas de respuesta:** el valor por defecto es `Prepare`. `Evacuate` solo se usa si la regla lo pide expresamente. Pasar de `Prepare` a `Evacuate` sobre un aviso ya publicado requerirá CAP `Update` (pendiente).
+- **Etapas de respuesta:** el valor por defecto es `Prepare`. `Evacuate` solo se usa si la regla lo pide expresamente (y entonces exige dos personas). Pasar de `Prepare` a `Evacuate` sobre un aviso ya publicado se hace con una hija `Update` aprobada por dos personas DISTINCTAS y CAP `Update` con `<references>`.
 - Todo (propuesta, aprobación, rechazo con motivo, vencimiento, envío) queda en `audit_log`.
 - La API pública solo muestra avisos ya enviados y vigentes, siempre con el aviso legal.

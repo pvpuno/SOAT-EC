@@ -26,6 +26,7 @@ ZONE = ZoneGeo("GYE-NOBOL-01", "Nobol – ribera del río Daule", "Guayas", RING
 DEV = Settings(env="dev", alert_mode="community", cap_sender="alertas@comunidad.example.org")
 PROD = Settings(env="prod", alert_mode="community", cap_sender="alertas@comunidad.example.org")
 OFFICIAL = Settings(env="prod", alert_mode="official", cap_sender="alertas@comunidad.example.org")
+REFS = "alertas@comunidad.example.org,SOAT-EC-20261218-0001,2026-12-18T09:00:00-05:00"
 
 
 def make_alert(**kw):
@@ -191,9 +192,29 @@ def test_alerta_incompleta_falla(kw):
         generate_cap(make_alert(**kw), [ZONE], now=NOW, settings=DEV)
 
 
-def test_update_y_cancel_aun_no_soportados():
-    with pytest.raises(CapError, match="Update/Cancel"):
-        generate_cap(make_alert(msg_type="Update"), [ZONE], now=NOW, settings=DEV)
+def _linked_alert(msg_type: str) -> Alert:
+    return make_alert(msg_type=msg_type, cap_identifier="SOAT-EC-20261218-0002")
+
+
+@pytest.mark.parametrize("msg_type", ["Update", "Cancel"])
+def test_update_y_cancel_con_references_validan_contra_el_xsd(msg_type):
+    xml = generate_cap(_linked_alert(msg_type), [ZONE], now=NOW, settings=DEV, references=REFS)
+    validate_cap_xml(xml)
+    r = parse(xml)
+    assert text_of(r, "c:msgType") == msg_type
+    assert text_of(r, "c:identifier") == "SOAT-EC-20261218-0002"
+    assert text_of(r, "c:references") == REFS
+
+
+@pytest.mark.parametrize("msg_type", ["Update", "Cancel"])
+def test_update_y_cancel_sin_references_fallan(msg_type):
+    with pytest.raises(CapError, match="references"):
+        generate_cap(_linked_alert(msg_type), [ZONE], now=NOW, settings=DEV)
+
+
+def test_msg_type_desconocido_falla():
+    with pytest.raises(CapError, match="msgType"):
+        generate_cap(_linked_alert("Ack"), [ZONE], now=NOW, settings=DEV, references=REFS)
 
 
 @pytest.mark.parametrize("sender", ["alertas@sngr.gob.ec", "x@gob.ec", "x@GOB.EC", ""])
