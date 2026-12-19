@@ -44,5 +44,6 @@ Roles: `viewer` (lee) < `operator` (+ auditoría) < `approver` (aprueba/rechaza)
 - `docs/MODO_COMUNITARIO.md` — reglas del proyecto no oficial (prevalece sobre la spec)
 - `CONTRIBUTING.md` — cómo colaborar
 - `ROADMAP.md` — hoja de ruta y primeros issues
+- `docs/DESPLIEGUE_NUBE.md` — guía de despliegue piloto en Cloud Run + Supabase
 
 Licencia: AGPL-3.0 (si alguien opera una versión modificada como servicio, debe publicar sus cambios).
