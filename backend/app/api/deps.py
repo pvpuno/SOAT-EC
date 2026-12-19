@@ -39,6 +39,11 @@ def client_ip(request: Request) -> str | None:
         return None
 
 
+def get_client_ip(request: Request) -> str | None:
+    """IP del cliente como dependencia inyectable (rate limiting y auditoría; override en tests)."""
+    return client_ip(request)
+
+
 def _unauthorized(detail: str = "credenciales inválidas") -> HTTPException:
     return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
 

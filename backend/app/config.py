@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     jwt_ttl_min: int = 60
     login_max_attempts: int = 5
     login_lock_min: int = 15
+    # Límite por IP en /auth/login: intentos FALLIDOS máximos por ventana deslizante.
+    # Se cuentan desde audit_log (action='login_failed'), así funciona entre réplicas sin Redis.
+    login_ip_max_failed: int = 20
+    login_ip_window_min: int = 1
     cors_origins: list[str] = []  # lista vacía = sin CORS (restrictivo por defecto)
 
     # Regla de dos personas: severidades de alto riesgo (o respuesta 'Evacuate') necesitan
