@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     http_user_agent: str = "SOAT-EC-community/0.1 (proyecto comunitario no oficial)"
     stale_after_min: int = 45  # 3 x periodo nominal de 15 min
 
+    # Conector official_relay (copia fiel de avisos oficiales públicos): si true, se auto-aprueba
+    # con aprobación del sistema (excepción de MODO_COMUNITARIO); si false, modera como cualquier
+    # otra alerta con quórum de personas distintas.
+    relay_auto_approve: bool = False
+
     # Autenticación de moderadores
     jwt_secret: str = "dev-secret-change-me-dev-secret-change-me"
     jwt_ttl_min: int = 60
