@@ -1,13 +1,16 @@
 from contextlib import asynccontextmanager
+from datetime import datetime
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api import routes_auth, routes_moderation, routes_public
-from app.api.deps import get_session
+from app.api.deps import get_now, get_session
 from app.config import assert_production_ready, get_settings
+from app.metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
+from app.metrics import render_metrics
 
 
 @asynccontextmanager
@@ -40,6 +43,12 @@ def healthz() -> dict:
 def readyz(session: Session = Depends(get_session)) -> dict:
     """Readiness: la base de datos responde y PostGIS está disponible."""
     return {"status": "ready", "postgis": session.execute(text("SELECT PostGIS_Version()")).scalar()}
+
+
+@app.get("/metrics", tags=["ops"])
+def metrics(session: Session = Depends(get_session), now: datetime = Depends(get_now)):
+    """Métricas operativas agregadas en formato Prometheus (text 0.0.4), sin PII."""
+    return Response(render_metrics(session, now, get_settings()), media_type=METRICS_CONTENT_TYPE)
 
 
 @app.get("/api/v1/about", tags=["meta"])
