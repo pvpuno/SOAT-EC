@@ -110,3 +110,40 @@ vienen como `"NA"`.
   `MockLevelsClient` con fixtures grabados en `app/tests/fixtures/`, sin red en los tests).
 - **Alternativas para niveles en tiempo real** (ver ROADMAP): API pública de GEOGLOWS para
   pronósticos, estaciones IoT propias y convenio con INAMHI para un feed oficial de niveles.
+
+## GEOGLOWS (fuente satelital priorizada) — verificado 2026-12-20
+
+### API REST y cliente Python
+- REST: `https://geoglows.ecmwf.int/api/v2/{producto}/{river_id}?date=YYYYMMDD&format=json`.
+  Productos: `forecast` (caudal promedio), `forecaststats` (min/25 %/mediana/75 %/max de 51
+  ensembles), `forecastensembles` (52 series) y `dates` (fechas disponibles, más reciente primero).
+  Parámetros: `river_id` (entero de 9 dígitos, LINKNO/COMID TDX-Hydro), `date` (YYYYMMDD o
+  YYYYMMDDHH; si se omite, la API devuelve la más reciente), `format` (csv|json) y `source`.
+- Respuesta `forecaststats` (JSON oriented por columnas): `datetime[]`, `flow_avg`, `flow_min`,
+  `flow_max`, `flow_med`, `flow_25p`, `flow_75p`, `high_res[]` y `metadata{river_id, start_date,
+  end_date, gen_date, units}`. Paso **horario** y horizonte de ~14 días (ejemplo grabado:
+  2026-12-20 → 2027-01-03, 280 puntos). Los valores `""` son dato faltante.
+- Cliente Python oficial: paquete **`geoglows`** (pygeoglows 2.2.0, `pip install geoglows`), usado en
+  `app/ingestor/geoglows.py` (`HttpGeoglowsClient`). `latlon_to_river` / `river_to_latlon` necesitan
+  la tabla `package-metadata-table.parquet` (~139 MB, columnas LINKNO/VPUCode/lat/lon); el
+  `v2-model-table.parquet` por defecto del paquete **no incluye lat/lon** (inconsistencia del
+  paquete). También existe fuente **AWS Open Data** (bucket S3 `geoglows-v2`, series zarr).
+- **Licencia de datos: CC BY 4.0** (`https://geoglows.ecmwf.int/license`, sección *Data License*),
+  con atribución a GEOGLOWS/ECMWF, enlace a la licencia e indicar cambios. El software es
+  BSD-3-Clause. Es compatible con producción si se cita la fuente.
+
+### Mapeabilidad tramo ↔ zona (validación con datos reales, 2026-12-20)
+Se cruzó `package-metadata-table.parquet` (outlets) con los polígonos de `seed_zones.geojson`;
+evidencia grabada en `app/tests/fixtures/geoglows_zone_mappability.json`:
+- **Con outlets dentro del polígono**: GYE-NOBOL-01 (LINKNO 670046499 y 670052639),
+  ESM-ATACA-01, ESM-MUISN-01, ESM-BORBO-01 y ESM-SLORE-01.
+- **Sin outlets dentro**: ESM-ESMER-01 (el más cercano está a ~1.9 km), ESM-RVERD-01 (~12.8 km),
+  ESM-QUINI-01 y MAN-PORTO-01.
+
+### Limitación y necesidad de correspondencia
+El pronóstico es por **tramo de río**, no por polígono de zona. La asociación espacial es directa
+solo cuando el outlet del tramo cae dentro del polígono; en las demás zonas (y para tramos que
+cruzan varias zonas) se necesita una **capa de correspondencia tramo-río → zona** (p. ej. un outlet
+representativo por zona validado por hidrólogos). El test `test_geoglows.py` verifica la asociación
+del pronóstico a 3-6 h para **GYE-NOBOL-01**, cuyo outlet sí cae dentro del polígono existente.
+**No se integró al motor de reglas todavía**: primero debe definirse esa capa de correspondencia.

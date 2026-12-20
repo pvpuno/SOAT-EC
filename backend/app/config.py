@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # API pública del visor CASTEHR (índices climáticos mensuales, NO niveles de río en tiempo
     # real; ver docs/FUENTES_DATOS.md y requerir autorización de INAMHI antes de producción).
     inamhi_levels_base_url: str = "http://200.110.94.20:8000"
+
+    # GEOGLOWS: ruta local de package-metadata-table.parquet (~139 MB) para mapear punto -> river_id.
+    # El v2-model-table.parquet por defecto del paquete NO incluye lat/lon (ver docs/FUENTES_DATOS.md).
+    geoglows_metadata_table_path: str = ""
     http_user_agent: str = "SOAT-EC-community/0.1 (proyecto comunitario no oficial)"
     stale_after_min: int = 45  # 3 x periodo nominal de 15 min
 
