@@ -103,3 +103,41 @@ def zone(code: str, session: Session = Depends(get_session)):
     if r is None:
         raise HTTPException(404, "zona no encontrada")
     return _feature(r)
+
+
+def _parse_point(value: str) -> tuple[float, float]:
+    """`near=lat,lng` -> (lat, lon) validados."""
+    try:
+        lat_s, lon_s = value.split(",")
+        lat, lon = float(lat_s), float(lon_s)
+    except ValueError:
+        raise HTTPException(422, "near debe ser 'lat,lng'") from None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise HTTPException(422, "near fuera de rango")
+    return lat, lon
+
+
+@router.get("/shelters")
+def shelters(near: str | None = None, radius_m: float = Query(5000, gt=0, le=100000),
+             session: Session = Depends(get_session)):
+    """Albergues como GeoJSON. Con `near=lat,lng` filtra por radio en metros (geography) e
+    incluye `distance_m` ordenado por distancia; sin `near` lista todos por nombre (SPEC §9)."""
+    cols = "name, capacity, occupied, status, contact, ST_AsGeoJSON(geom) AS gj"
+    params: dict = {}
+    where, order = "", "name"
+    if near is not None:
+        lat, lon = _parse_point(near)
+        point = "ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography"
+        cols += f", ST_Distance(geom::geography, {point}) AS distance_m"
+        where = f"WHERE ST_DWithin(geom::geography, {point}, :radius)"
+        order = "distance_m"
+        params = {"lat": lat, "lon": lon, "radius": radius_m}
+    rows = session.execute(text(f"SELECT {cols} FROM shelters {where} ORDER BY {order}"), params).all()
+    features = []
+    for r in rows:
+        props = {"name": r.name, "capacity": r.capacity, "occupied": r.occupied,
+                 "status": r.status, "contact": r.contact}
+        if near is not None:
+            props["distance_m"] = round(r.distance_m, 1)
+        features.append({"type": "Feature", "geometry": json.loads(r.gj), "properties": props})
+    return {"type": "FeatureCollection", "features": features}

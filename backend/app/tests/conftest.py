@@ -44,7 +44,7 @@ def s(engine):
     with Session(engine) as session:
         session.execute(text(
             "TRUNCATE alert_events, alert_zones, alerts, audit_log, rules, forecasts, readings,"
-            " stations, cap_counters, moderators RESTART IDENTITY CASCADE"))
+            " stations, cap_counters, moderators, shelters RESTART IDENTITY CASCADE"))
         session.execute(text(
             "INSERT INTO stations(code,type,source,geom,metric,threshold_warn,threshold_alert,"
             "threshold_crit) VALUES ('H1','hidro','inamhi',"
