@@ -25,6 +25,7 @@
 - [ ] Escalamiento de pendientes fuera de SLA (hoy solo se marca `sla_breached`)
 - [x] Dispatcher simulado (solo alertas aprobadas; `partial`/`failed` por canal) y aprobación por moderador
 - [ ] Reintentos con backoff y circuit breaker por canal
+- [x] Conector `official_relay`: ingesta de payloads JSON con `source_ref` obligatorio, idempotencia y auto-aprobación opcional de la copia fiel (`app/relay/official.py`, `scripts/relay_payload.py`); la fuente real de avisos oficiales sigue pendiente (issue 3)
 
 ## Fase 3+ — Clientes y canales
 - [ ] Panel web de moderación (consume la API ya lista) · App móvil MVP · Push FCM/APNs · Telegram · IoT
