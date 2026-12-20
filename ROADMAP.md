@@ -6,7 +6,7 @@
 - [ ] `GET /shelters` (falta modelo de carga de albergues y fuente de datos)
 - [x] Ingestor INAMHI con mock (`respx`), reintentos, control de calidad e idempotencia por `(station_id, ts, source)`
 - [ ] **Validar el contrato real de INAMHI** (el JSON actual es una suposición; ver `ingestor/inamhi.py`) y sus términos de uso
-- [ ] Partición mensual automática de `readings`
+- [x] Partición mensual automática de `readings`: `ensure_monthly_partitions` en cada ciclo con `PARTITION_MANAGEMENT=true` (idempotente) + `scripts/manage_partitions.py` para crear/eliminar con retención
 
 ## Fase 2 — Núcleo
 - [x] Evaluador: umbral efectivo por zona, ventana móvil, histéresis, dedup y cooldown (SPEC §7)

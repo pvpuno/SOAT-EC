@@ -58,6 +58,10 @@ class Settings(BaseSettings):
 
     vuln_weight: float = 0.25  # umbral efectivo = umbral * (1 - vuln_weight * vulnerabilidad)
 
+    # Gestión automática de particiones mensuales de readings en cada ciclo del worker.
+    # Para retenciones/borrados use backend/scripts/manage_partitions.py.
+    partition_management: bool = False
+
 
 @lru_cache
 def get_settings() -> Settings:
