@@ -65,3 +65,48 @@ curl -fsSL https://servicios.inamhi.gob.ec/alertas -o /tmp/inamhi_alertas.html
 2. Contrato real de niveles de río en tiempo real (inspeccionar XHR del visor).
 3. Polígonos y umbrales calibrados por hidrólogos; datos oficiales de estaciones y albergues.
 4. Definición del feed oficial de alertas para `official_relay`.
+
+## Visor CASTEHR y API pública de índices (verificado 2026-12-20)
+
+El visor enlazado desde `servicios.inamhi.gob.ec/aplicaciones-web/` responde en
+`http://200.110.94.20/monitor` como app Angular **CASTEHR**. Detalle de despliegue: los assets JS se
+sirven desde la **raíz** del servidor (`http://200.110.94.20/main.<hash>.js`); las rutas `/monitor/*`
+devuelven `index.html` (fallback SPA), así que publicado así el visor no carga sus bundles desde
+`/monitor/`.
+
+### API pública identificada (sin autenticación en los GET probados)
+Base: `http://200.110.94.20:8000` (definida en el bundle como `backend`).
+
+| Endpoint | Formato de respuesta |
+|---|---|
+| `GET /castehr/stationsInventory/` | Lista JSON de estaciones: `{id, code1, name, institution, latitude, longitude, is_virtual}` (618 estaciones). **Los campos lat/lng aparecen invertidos**. |
+| `GET /castehr/station/{id}/` | Detalle de estación (mismos campos + `created_when`, `rec_status`). |
+| `GET /castehr/stationIndexSeriesInventory/{id}/` | Índices por estación: `[{id_idx, indice, año_ini, año_fin, res_temp}]` → Monitor, SPI, SSMI, SNDVI, STI, SPEI; `res_temp: "Mensual"`. |
+| `GET /castehr/monthIndexDataByLapse/{st}/{idx}/1/yIni=AAAA/mIni=MM/yEnd=AAAA/mEnd=MM/` | `[{estacion: [{name, code, lat, lng}], datos: [{date: "YYYYMM", value: "NA" \| número}]}]`. |
+| `GET /castehr/stationDataSeriesInventory/{id}/` | 404 para la estación 1 (no todas las estaciones tienen series de datos). |
+| Otros | CSV (`overviewStationIndexCsv`, `overviewStationMonitorCsv`), mapas PNG/TIF y boletines PDF (`getMonthBulletin`). |
+
+Ejemplo real (estación 1): `datos` con `{"date":"202106","value":"-0.36"}`; los meses sin dato
+vienen como `"NA"`.
+
+### Términos y controles
+- `robots.txt` de `servicios.inamhi.gob.ec` y `www.inamhi.gob.ec`: solo `Disallow: /wp-admin/`
+  (permite el contenido público; `admin-ajax.php` permitido).
+- No se encontró una página de términos de uso específica (búsqueda en la API REST de WordPress sin
+  resultados; el pie del sitio no enlaza términos ni licencia).
+- La API no solicita tokens ni captchas en estos endpoints; **no se intentó evadir ningún control**.
+- **Recomendación:** solicitar autorización/licencia escrita a INAMHI antes de usar estas fuentes en
+  producción y citar la atribución. Los datasets de datosabiertos.gob.ec sí publican licencia (varios
+  CC-BY), pero son otro servicio.
+
+### Frecuencia y viabilidad como fuente de producción
+- Los datos son **índices climáticos mensuales de sequía** (no niveles de río) y la serie conocida
+  cubre **2021–2025**: histórico, no tiempo real.
+- **No es viable como fuente de niveles de río en tiempo real** para las reglas de inundación de
+  SOAT-EC. Sí puede servir como fuente histórica de índices climáticos y metadata de estaciones,
+  con cautelas: HTTP sobre IP pública, coordenadas invertidas en el JSON, sin SLA ni licencia
+  explícita, y segmentos de ruta inferidos del bundle (verificados solo para la estación 1).
+- Conector implementado: `app/ingestor/inamhi_levels.py` (cliente real `HttpLevelsClient` y mock
+  `MockLevelsClient` con fixtures grabados en `app/tests/fixtures/`, sin red en los tests).
+- **Alternativas para niveles en tiempo real** (ver ROADMAP): API pública de GEOGLOWS para
+  pronósticos, estaciones IoT propias y convenio con INAMHI para un feed oficial de niveles.
