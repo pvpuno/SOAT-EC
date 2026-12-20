@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # Ingestor INAMHI: vacío = usar el mock local (no se hace ninguna petición de red)
     inamhi_base_url: str = ""
     inamhi_timeout_s: float = 10.0
+    # API pública del visor CASTEHR (índices climáticos mensuales, NO niveles de río en tiempo
+    # real; ver docs/FUENTES_DATOS.md y requerir autorización de INAMHI antes de producción).
+    inamhi_levels_base_url: str = "http://200.110.94.20:8000"
     http_user_agent: str = "SOAT-EC-community/0.1 (proyecto comunitario no oficial)"
     stale_after_min: int = 45  # 3 x periodo nominal de 15 min
 

@@ -1,0 +1,44 @@
+[
+  {
+    "id_idx": 0,
+    "indice": "Monitor",
+    "año_ini": 2021,
+    "año_fin": 2025,
+    "res_temp": "Mensual"
+  },
+  {
+    "id_idx": 1,
+    "indice": "SPI",
+    "año_ini": 2021,
+    "año_fin": 2025,
+    "res_temp": "Mensual"
+  },
+  {
+    "id_idx": 2,
+    "indice": "SSMI",
+    "año_ini": 2021,
+    "año_fin": 2025,
+    "res_temp": "Mensual"
+  },
+  {
+    "id_idx": 3,
+    "indice": "SNDVI",
+    "año_ini": 2021,
+    "año_fin": 2025,
+    "res_temp": "Mensual"
+  },
+  {
+    "id_idx": 4,
+    "indice": "STI",
+    "año_ini": 2021,
+    "año_fin": 2025,
+    "res_temp": "Mensual"
+  },
+  {
+    "id_idx": 5,
+    "indice": "SPEI",
+    "año_ini": 2021,
+    "año_fin": 2025,
+    "res_temp": "Mensual"
+  }
+]

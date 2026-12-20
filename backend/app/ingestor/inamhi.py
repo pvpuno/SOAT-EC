@@ -5,6 +5,10 @@ mocks. Antes de usarlo contra el servicio real hay que (1) revisar la documentac
 términos de uso de INAMHI y (2) adaptar SOLO `parse_readings`/`parse_forecast` y las rutas de
 `HttpInamhiClient`; el resto del sistema depende de `RawReading`/`RawForecast`.
 
+Investigación de fuentes reales (2026-12-20) en `docs/FUENTES_DATOS.md`: geoservicios WFS
+(GeoNode), servicios/alertas (WordPress + boletines PDF) y datosabiertos.gob.ec. Falta validar el
+endpoint de niveles de río en tiempo real del visor y las licencias por dataset/capa.
+
 Contrato supuesto:
   GET {base}/stations/{code}/readings?since=<iso>
       {"readings": [{"ts": "2026-12-18T14:00:00-05:00", "value": 3.42, "unit": "m"}]}

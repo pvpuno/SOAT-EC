@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "example": true,
+    "note": "DATOS DE EJEMPLO, no registro oficial de albergues. Reemplazar por una fuente oficial con licencia y cita (ver docs/FUENTES_DATOS.md)."
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Albergue Ejemplo Esmeraldas Norte", "capacity": 120, "occupied": 30, "status": "active", "contact": "contacto@ejemplo.org"},
+      "geometry": {"type": "Point", "coordinates": [-79.65, 0.96]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"name": "Albergue Ejemplo Nobol (Guayas)", "capacity": 200, "occupied": 0, "status": "active", "contact": "contacto@ejemplo.org"},
+      "geometry": {"type": "Point", "coordinates": [-79.62, -1.91]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"name": "Albergue Ejemplo Portoviejo (Manabí)", "capacity": 80, "occupied": 80, "status": "full", "contact": "contacto@ejemplo.org"},
+      "geometry": {"type": "Point", "coordinates": [-80.45, -1.05]}
+    },
+    {
+      "type": "Feature",
+      "properties": {"name": "Albergue Ejemplo Cerrado (Prueba)", "capacity": 50, "occupied": 0, "status": "closed", "contact": "contacto@ejemplo.org"},
+      "geometry": {"type": "Point", "coordinates": [-79.9, 0.3]}
+    }
+  ]
+}

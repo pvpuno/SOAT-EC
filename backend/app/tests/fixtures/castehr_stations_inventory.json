@@ -1,0 +1,29 @@
+[
+  {
+    "id": 1,
+    "code1": "E000000001",
+    "name": "E000000001",
+    "institution": "Instituto Nacional de Meteorología e Hidrología(INAMHI)",
+    "latitude": "-79.275003",
+    "longitude": "-4.774968",
+    "is_virtual": false
+  },
+  {
+    "id": 2,
+    "code1": "E000000002",
+    "name": "E000000002",
+    "institution": "Instituto Nacional de Meteorología e Hidrología(INAMHI)",
+    "latitude": "-79.025003",
+    "longitude": "-4.774968",
+    "is_virtual": false
+  },
+  {
+    "id": 3,
+    "code1": "E000000003",
+    "name": "E000000003",
+    "institution": "Instituto Nacional de Meteorología e Hidrología(INAMHI)",
+    "latitude": "-79.325003",
+    "longitude": "-4.674968",
+    "is_virtual": false
+  }
+]

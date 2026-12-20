@@ -3,9 +3,10 @@
 ## Fase 1 — Base (en curso)
 - [x] Modelo de datos, migración, seed de ejemplo, `/healthz` `/readyz` `/api/v1/about`
 - [x] Endpoints públicos `GET /zones`, `GET /zones/{code}`, `GET /alerts?status=active` y CAP por identificador
-- [ ] `GET /shelters` (falta modelo de carga de albergues y fuente de datos)
+- [x] `GET /shelters` con carga desde GeoJSON (`scripts/load_shelters.py`) y seed de ejemplo; la fuente oficial de albergues está pendiente
 - [x] Ingestor INAMHI con mock (`respx`), reintentos, control de calidad e idempotencia por `(station_id, ts, source)`
-- [ ] **Validar el contrato real de INAMHI** (el JSON actual es una suposición; ver `ingestor/inamhi.py`) y sus términos de uso
+- [ ] **Validar el contrato real de INAMHI** (el JSON actual es una suposición; ver `ingestor/inamhi.py`) y sus términos de uso — investigación 2026-12-20 en `docs/FUENTES_DATOS.md`: fuentes WFS/WordPress/datosabiertos identificadas; faltan el endpoint de niveles en tiempo real y las licencias por dataset
+- [ ] Fuente de niveles de río en tiempo real: el visor CASTEHR público solo ofrece **índices climáticos mensuales** (ver `docs/FUENTES_DATOS.md` y `ingestor/inamhi_levels.py`). Alternativas: API GEOGLOWS para pronósticos, estaciones IoT propias o convenio con INAMHI para un feed oficial de niveles
 - [x] Partición mensual automática de `readings`: `ensure_monthly_partitions` en cada ciclo con `PARTITION_MANAGEMENT=true` (idempotente) + `scripts/manage_partitions.py` para crear/eliminar con retención
 
 ## Fase 2 — Núcleo
