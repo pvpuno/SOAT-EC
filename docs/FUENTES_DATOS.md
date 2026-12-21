@@ -146,26 +146,4 @@ solo cuando el outlet del tramo cae dentro del polígono; en las demás zonas (y
 cruzan varias zonas) se necesita una **capa de correspondencia tramo-río → zona** (p. ej. un outlet
 representativo por zona validado por hidrólogos). El test `test_geoglows.py` verifica la asociación
 del pronóstico a 3-6 h para **GYE-NOBOL-01**, cuyo outlet sí cae dentro del polígono existente.
-El conector `app/ingestor/geoglows.py` ya implementa cliente real y mock, y la semilla
-`backend/data/hydrology_seed.json` contiene candidatos `pending` para las cinco zonas con outlet
-dentro. **El canal predictivo sigue deshabilitado** con
-`enable_geoglows_predictive_channel=false`; primero deben validarse la correspondencia
-tramo–zona y los umbrales. Véase `docs/DISENO_HIDROLOGICO.md`.
-
-## Curvas INAMHI, NWLF y calibración probabilística (incorporado del informe hidrológico)
-
-- El repositorio oficial de curvas de descarga de INAMHI se describe en el informe como **29
-  estaciones y 59 curvas**. Antes de cargarlas hay que contrastar la matriz actualizada de
-  ecuaciones, aforos, datum, rango y período de vigencia; no se asume que todas estén vigentes.
-- La metodología **NWLF** se documenta como **FDC-WLDC/DWLT** (curva de duración y transformación
-  nivel–caudal). El código, los parámetros y los datos de calibración deben reproducirse y
-  validarse localement; no se carga ninguna curva inicial en `rating_curves`.
-- Los percentiles **90/95/99 de NASA SERVIR** son referencia estadística para calibración, no
-  umbrales automáticos de inundación ni probabilidades de impacto.
-- La probabilidad de excedencia del ensamble usa un umbral configurable de **0.40 (40 %)**, sujeto
-  a validación local, y exige al menos **41 de 51 miembros probabilísticos válidos**. El miembro
-  determinístico de alta resolución se muestra por separado y no cuenta como miembro probabilístico.
-- Las curvas vencidas o con `Q` fuera de `[Qmin, Qmax]` devuelven `curve_expired` o `out_of_range`
-  y `stage_m=NULL`; el servicio no extrapola ni sustituye silenciosamente por el extremo del rango.
-- La frecuencia de actualización y las condiciones de reutilización de cada curva INAMHI deben
-  confirmarse con el repositorio oficial antes de una carga de producción.
+**No se integró al motor de reglas todavía**: primero debe definirse esa capa de correspondencia.

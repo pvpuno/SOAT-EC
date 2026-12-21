@@ -24,11 +24,10 @@ from app.rule_engine.conditions import (
     ForecastPoint,
     ReadingPoint,
     StationCtx,
+    effective_threshold,
     eval_condition,
-    hazard_threshold,
     primary_leaf,
     rearmed,
-    response_priority,
 )
 from app.rule_engine.rules import RuleError, validate_rule
 from app.rule_engine.templates import render
@@ -45,7 +44,6 @@ class AlertProposal:
     metric: str
     zones: list[geo.ZoneTarget]
     evidence: dict[str, Any]
-    response_priority: float = 1.0
 
 
 def load_station(session: Session, code: str, now: datetime) -> tuple[Station, StationCtx] | None:
@@ -94,35 +92,26 @@ def evaluate_rule(
             last = dedup.last_alert_at(session, rule.id, z.id)
             if last is not None and base is not None:
                 since = [r.value for r in ctx.readings if r.ts > last]
-                if not rearmed(since, hazard_threshold(base)):
+                if not rearmed(since, effective_threshold(base, z.vulnerability,
+                                                          settings.vuln_weight)):
                     continue  # el evento sigue activo: no repetir hasta re-armar
             kept.append(z)
         hits = kept
     if not hits:
         return None
 
-    zones_evidence = []
-    for z in hits:
-        item: dict[str, Any] = {
-            "code": z.code,
-            "vulnerability": z.vulnerability,
-            "vulnerability_score": z.vulnerability,
-            "response_priority": round(response_priority(z.vulnerability, settings.vuln_weight), 3),
-        }
-        if leaf and ctx.thresholds.get(leaf["value_ref"]) is not None:
-            item["hazard_threshold"] = round(hazard_threshold(ctx.thresholds[leaf["value_ref"]]), 3)
-            item["threshold_metric"] = ctx.threshold_metric
-        zones_evidence.append(item)
-    priority = max((item["response_priority"] for item in zones_evidence), default=1.0)
     evidence: dict[str, Any] = {
         "station": ctx.code, "metric": ctx.metric,
-        "threshold_metric": ctx.threshold_metric,
         "readings": [{"ts": r.ts.isoformat(), "value": r.value} for r in ctx.readings[-5:]],
         "base_thresholds": ctx.thresholds,
-        "zones": zones_evidence,
-        "response_priority": priority,
+        "zones": [{"code": z.code, "vulnerability": z.vulnerability,
+                   **({"effective_threshold": round(effective_threshold(
+                       ctx.thresholds[leaf["value_ref"]], z.vulnerability,
+                       settings.vuln_weight), 3)}
+                      if leaf and ctx.thresholds.get(leaf["value_ref"]) is not None else {})}
+                  for z in hits],
     }
-    return AlertProposal(rule, ctx.code, ctx.metric, hits, evidence, priority)
+    return AlertProposal(rule, ctx.code, ctx.metric, hits, evidence)
 
 
 def create_alert(
@@ -139,7 +128,7 @@ def create_alert(
         cap_identifier=next_cap_identifier(session, now), origin="community_rule",
         rule_id=prop.rule.id, status="pending", created_at=now, severity=a["severity"], urgency=a["urgency"],
         certainty=a.get("certainty", "Likely"), event=a["event"], evidence=prop.evidence,
-        response_type=a.get("response_type", "Prepare"), response_priority=prop.response_priority,
+        response_type=a.get("response_type", "Prepare"),
         approvals_required=required_approvals(
             a["severity"], a.get("response_type", "Prepare"), settings),
         expires_at=now + timedelta(hours=a.get("ttl_hours", 12)), **text_,

@@ -62,7 +62,7 @@ def approve_all(client, s, alert, names=("ana", "beto", "carla")):
 
 def pending(s):
     now = datetime.now(UTC)
-    (a,) = cycle(s, [5.2, 5.3, 5.5], now=now).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5], now=now).alerts
     return a, now
 
 
@@ -153,8 +153,7 @@ def test_lista_pendientes_con_evidencia_y_sla(client, s):
     h = auth(client, s)
     (item,) = client.get(f"{M}/alerts", headers=h).json()
     assert item["cap_identifier"] == a.cap_identifier and item["zones"] == ["ESM-ESMER-01"]
-    assert item["evidence"]["zones"][0]["hazard_threshold"] == pytest.approx(5.0)
-    assert item["evidence"]["zones"][0]["response_priority"] > 1.0
+    assert item["evidence"]["zones"][0]["effective_threshold"] == pytest.approx(4.0)
     assert item["sla_breached"] is False and "cap_xml" not in item
     app.dependency_overrides[get_now] = lambda: now + timedelta(minutes=4)
     assert client.get(f"{M}/alerts", headers=h).json()[0]["sla_breached"] is True

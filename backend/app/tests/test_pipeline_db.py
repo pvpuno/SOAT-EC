@@ -18,7 +18,7 @@ pytestmark = pytest.mark.db
 
 def test_umbral_superado_genera_propuesta_pendiente(s):
     t0 = time.perf_counter()
-    out = cycle(s, [5.2, 5.3, 5.5])  # superan el umbral físico base de 5.0 m
+    out = cycle(s, [4.2, 4.3, 4.5])  # 4.2 < 5.0 base pero >= 4.0 efectivo (vulnerabilidad 0.8)
     assert time.perf_counter() - t0 < 30
     (a,) = out.alerts
     assert a.status == "pending" and a.origin == "community_rule"
@@ -26,8 +26,7 @@ def test_umbral_superado_genera_propuesta_pendiente(s):
     assert a.headline.startswith("[NO OFICIAL]") and "911" in a.description
     zones = s.execute(text("SELECT z.code FROM alert_zones az JOIN zones z ON z.id=az.zone_id")).all()
     assert [z.code for z in zones] == ["ESM-ESMER-01"]  # buffer de 3 km en metros
-    assert a.evidence["zones"][0]["hazard_threshold"] == pytest.approx(5.0)
-    assert a.evidence["zones"][0]["response_priority"] > 1.0
+    assert a.evidence["zones"][0]["effective_threshold"] == pytest.approx(4.0)
     audit = s.execute(text("SELECT action, actor FROM audit_log")).all()
     assert audit == [("propose", "system:rule-engine")]
 
@@ -37,8 +36,8 @@ def test_pico_aislado_no_genera_alerta(s):
 
 
 def test_ingesta_idempotente_y_sin_duplicar_alertas(s):
-    first = cycle(s, [5.2, 5.3, 5.5])
-    second = cycle(s, [5.2, 5.3, 5.5])
+    first = cycle(s, [4.2, 4.3, 4.5])
+    second = cycle(s, [4.2, 4.3, 4.5])
     assert len(first.alerts) == 1 and second.alerts == []
     assert second.poll.readings_inserted == 0
     assert s.execute(text("SELECT count(*) FROM readings")).scalar() == 3
@@ -46,21 +45,21 @@ def test_ingesta_idempotente_y_sin_duplicar_alertas(s):
 
 
 def test_cooldown_y_vigencia_bloquean_nuevas_propuestas(s):
-    cycle(s, [5.2, 5.3, 5.5])
+    cycle(s, [4.2, 4.3, 4.5])
     later = NOW + timedelta(hours=2)  # alerta aún vigente (ttl 12 h)
-    assert cycle(s, [5.6, 5.7, 5.8], now=later).alerts == []
+    assert cycle(s, [4.6, 4.7, 4.8], now=later).alerts == []
 
 
 def test_histeresis_tras_expirar_exige_rearme(s):
-    cycle(s, [5.2, 5.3, 5.5])
+    cycle(s, [4.2, 4.3, 4.5])
     s.execute(text("UPDATE alerts SET status='expired', created_at=created_at - interval '5 hours'"))
     s.commit()
     later = NOW + timedelta(hours=3)
-    assert cycle(s, [5.6, 5.7, 5.8], now=later).alerts == []   # nunca bajó: sigue el evento
+    assert cycle(s, [4.6, 4.7, 4.8], now=later).alerts == []   # nunca bajó: sigue el evento
     t2 = later + timedelta(hours=1)
-    cycle(s, [3.0, 3.1, 3.2], now=t2)                          # re-armado (< 0.9 x 5.0)
+    cycle(s, [3.0, 3.1, 3.2], now=t2)                          # re-armado (< 0.9 x 4.0)
     t3 = t2 + timedelta(hours=1)
-    assert len(cycle(s, [5.6, 5.7, 5.8], now=t3).alerts) == 1
+    assert len(cycle(s, [4.6, 4.7, 4.8], now=t3).alerts) == 1
 
 
 def test_estacion_obsoleta_no_dispara(s):
@@ -85,16 +84,16 @@ def test_regla_con_pronostico(s):
     s.add(Rule(name="r2", action=ACTION, condition={"all": [LEAF, {
         "source": "inamhi", "within_hours": 6, "forecast_precip_mm": {"op": ">=", "value": 80}}]}))
     s.commit()
-    assert cycle(s, [5.2, 5.3, 5.5]).alerts == []  # sin pronóstico
+    assert cycle(s, [4.2, 4.3, 4.5]).alerts == []  # sin pronóstico
     s.execute(text("TRUNCATE alert_zones, alerts, audit_log, readings CASCADE"))
     s.execute(text("UPDATE stations SET last_reading_at = NULL"))
     s.commit()
     fc = [RawForecast("H1", NOW, NOW + timedelta(hours=6), 95.0)]
-    assert len(cycle(s, [5.2, 5.3, 5.5], forecasts=fc).alerts) == 1
+    assert len(cycle(s, [4.2, 4.3, 4.5], forecasts=fc).alerts) == 1
 
 
 def test_identificadores_cap_secuenciales(s):
-    cycle(s, [5.2, 5.3, 5.5])
+    cycle(s, [4.2, 4.3, 4.5])
     s.execute(text("UPDATE alerts SET status='cancelled', created_at=created_at - interval '5 hours'"))
     s.commit()
     # Otra provincia (zona de Nobol, vulnerabilidad 0.7): alerta independiente
@@ -136,7 +135,7 @@ def _t(root, path):
 
 
 def test_e2e_alerta_pendiente_lleva_no_oficial_en_el_xml(s):
-    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
     assert a.status == "pending"
     validate_cap_xml(a.cap_xml)                       # válido contra el XSD oficial
     r = _xml(a)
@@ -149,7 +148,7 @@ def test_e2e_alerta_pendiente_lleva_no_oficial_en_el_xml(s):
 
 
 def test_e2e_el_dispatcher_rechaza_alertas_pendientes(s):
-    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
     push = MockChannel("push")
     with pytest.raises(DispatchError, match="aprobadas"):
         dispatch_alert(s, a, {"push": push}, NOW)
@@ -157,7 +156,7 @@ def test_e2e_el_dispatcher_rechaza_alertas_pendientes(s):
 
 
 def test_e2e_aprobacion_y_despacho_conserva_el_prefijo(s):
-    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
     assert a.approvals_required == 2          # severe => dos personas distintas
     approve_quorum(s, a, NOW + timedelta(minutes=2))
     push = MockChannel("push")
@@ -177,7 +176,7 @@ def test_e2e_canal_caido_o_ausente_marca_partial_sin_frenar_a_los_demas(s):
     s.execute(text("UPDATE rules SET action = jsonb_set(action, '{channels}', "
                    "'[\"push\",\"sms\",\"telegram\"]')"))
     s.commit()
-    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
     approve_quorum(s, a, NOW)
     push, sms = MockChannel("push"), MockChannel("sms", fail=True)
     res = dispatch_alert(s, a, {"push": push, "sms": sms}, NOW)  # telegram no configurado
@@ -186,14 +185,14 @@ def test_e2e_canal_caido_o_ausente_marca_partial_sin_frenar_a_los_demas(s):
 
 
 def test_todos_los_canales_caidos_marca_failed(s):
-    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
     approve_quorum(s, a, NOW)
     assert dispatch_alert(s, a, {"push": MockChannel("push", fail=True)}, NOW).status == "failed"
     assert a.sent_at is None
 
 
 def test_solo_se_aprueban_alertas_pendientes(s):
-    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
     approve_quorum(s, a, NOW)
     assert a.status == "approved"
     with pytest.raises(ModerationError):
@@ -226,6 +225,6 @@ def test_cap_invalido_descarta_solo_esa_alerta_y_revierte_el_contador(s, monkeyp
     def boom(*a, **k):
         raise CapError("simulado")
     monkeypatch.setattr("app.rule_engine.evaluator.generate_for_alert", boom)
-    assert cycle(s, [5.2, 5.3, 5.5]).alerts == []
+    assert cycle(s, [4.2, 4.3, 4.5]).alerts == []
     assert s.execute(text("SELECT count(*) FROM alerts")).scalar() == 0
     assert s.execute(text("SELECT count(*) FROM cap_counters")).scalar() == 0  # savepoint revertido

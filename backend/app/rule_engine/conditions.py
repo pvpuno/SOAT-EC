@@ -1,7 +1,7 @@
-"""Evaluación PURA de condiciones observacionales (sin base de datos).
+"""Evaluación PURA de condiciones (sin base de datos): fácil de probar y de razonar.
 
-El umbral físico no depende de la vulnerabilidad. La vulnerabilidad se usa
-separadamente para calcular la prioridad de respuesta de cada zona.
+Umbral efectivo = umbral_base x (1 - peso x vulnerabilidad_de_la_zona). Se calcula por zona.
+Los umbrales literales ('value') no se ponderan. Vulnerabilidad nula cuenta como 0.
 """
 from __future__ import annotations
 
@@ -34,33 +34,13 @@ class StationCtx:
     type: str
     metric: str
     thresholds: dict[str, float | None]
-    readings: list[ReadingPoint]
+    readings: list[ReadingPoint]  # solo calidad 'ok', de más antigua a más reciente
     forecasts: list[ForecastPoint] = field(default_factory=list)
-
-    @property
-    def threshold_metric(self) -> str:
-        return "stage_m" if self.metric == "level_m" else self.metric
-
-
-def clamp_vulnerability(vulnerability: float | None) -> float:
-    return min(max(float(vulnerability or 0.0), 0.0), 1.0)
-
-
-def hazard_threshold(base: float, vulnerability: float | None = None, weight: float = 0.25) -> float:
-    """Umbral hidráulico físico; la vulnerabilidad no lo modifica."""
-    return float(base)
-
-
-def response_priority(
-    vulnerability: float | None, weight: float = 0.25, base: float = 1.0
-) -> float:
-    """Prioridad operativa creciente con la vulnerabilidad, sin alterar H o Q."""
-    return float(base) * (1 + float(weight) * clamp_vulnerability(vulnerability))
 
 
 def effective_threshold(base: float, vulnerability: float | None, weight: float) -> float:
-    """Alias compatible: ya no representa una ponderación de vulnerabilidad."""
-    return hazard_threshold(base, vulnerability, weight)
+    v = min(max(vulnerability or 0.0, 0.0), 1.0)
+    return base * (1 - weight * v)
 
 
 def trailing_run(values: list[float], op: str, threshold: float) -> int:
@@ -75,6 +55,7 @@ def trailing_run(values: list[float], op: str, threshold: float) -> int:
 def window_satisfied(
     values: list[float], op: str, threshold: float, n: int, min_consecutive: int
 ) -> bool:
+    """Exige >= n lecturas y que las últimas `min_consecutive` cumplan (evita picos aislados)."""
     if len(values) < n:
         return False
     return trailing_run(values[-n:], op, threshold) >= min_consecutive
@@ -92,17 +73,13 @@ def _forecast_leaf(leaf: dict, st: StationCtx, now: datetime) -> bool:
 
 
 def _station_leaf(leaf: dict, st: StationCtx, vuln: float | None, weight: float) -> bool:
-    if leaf.get("station_type", st.type) != st.type:
-        return False
-    required_metric = leaf.get("metric", st.metric)
-    required_channel = "stage_m" if required_metric == "level_m" else required_metric
-    if required_channel != st.threshold_metric:
+    if leaf.get("station_type", st.type) != st.type or leaf.get("metric", st.metric) != st.metric:
         return False
     if "value_ref" in leaf:
         base = st.thresholds.get(leaf["value_ref"])
         if base is None:
             return False
-        threshold = hazard_threshold(base, vuln, weight)
+        threshold = effective_threshold(base, vuln, weight)
     else:
         threshold = float(leaf["value"])
     win = leaf.get("window", {"n": 1, "min_consecutive": 1})
@@ -126,6 +103,7 @@ def eval_condition(
 
 
 def primary_leaf(cond: dict) -> dict | None:
+    """Primera condición de estación con umbral de referencia (base de la histéresis)."""
     for key in ("all", "any"):
         if key in cond:
             for sub in cond[key]:
@@ -139,7 +117,8 @@ def primary_leaf(cond: dict) -> dict | None:
 
 
 def rearmed(values_since_alert: list[float], effective: float) -> bool:
-    """Histéresis sobre el umbral físico, nunca sobre una prioridad ponderada."""
+    """Histéresis: tras una alerta, el nivel debe haber bajado de 0.9 x umbral durante 3
+    lecturas consecutivas (en cualquier momento desde la última alerta) antes de re-alertar."""
     limit = HYSTERESIS_FACTOR * effective
     run = 0
     for v in values_since_alert:

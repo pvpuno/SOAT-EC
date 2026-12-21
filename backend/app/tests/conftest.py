@@ -21,7 +21,6 @@ def engine(db_engine):
 
     from sqlalchemy.orm import Session
 
-    from app.db.hydrology_seed import load_hydrology_seed
     from app.db.seed import load_zones
     from app.tests.common import ROOT
 
@@ -31,7 +30,6 @@ def engine(db_engine):
         subprocess.run([sys.executable, "-m", "alembic", *cmd], cwd=ROOT, env=env, check=True)
     with Session(db_engine) as s:
         load_zones(s, ROOT / "data/seed_zones.geojson")
-        load_hydrology_seed(s)
     return db_engine
 
 
@@ -40,17 +38,13 @@ def s(engine):
     """Sesión limpia con una estación H1 (Esmeraldas) y una regla de crecida."""
     from sqlalchemy.orm import Session
 
-    from app.db.hydrology_seed import load_hydrology_seed
     from app.db.models import Rule
     from app.tests.common import ACTION, LEAF
 
     with Session(engine) as session:
         session.execute(text(
             "TRUNCATE alert_events, alert_zones, alerts, audit_log, rules, forecasts, readings,"
-            " stations, cap_counters, moderators, shelters, zone_reach_mapping,"
-            " zone_forecast_coverage, rating_curves, zone_thresholds, forecast_evaluations"
-            " RESTART IDENTITY CASCADE"))
-        load_hydrology_seed(session)
+            " stations, cap_counters, moderators, shelters RESTART IDENTITY CASCADE"))
         session.execute(text(
             "INSERT INTO stations(code,type,source,geom,metric,threshold_warn,threshold_alert,"
             "threshold_crit) VALUES ('H1','hidro','inamhi',"

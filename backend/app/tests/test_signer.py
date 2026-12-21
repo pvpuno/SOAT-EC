@@ -79,7 +79,7 @@ def test_otro_certificado_no_verifica():
 @pytest.mark.db
 def test_despacho_firma_si_hay_par_configurado(s):
     key_pem, cert_pem = make_keypair()
-    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
+    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
     approve_quorum(s, a)
     settings = Settings(cap_private_key_pem=key_pem, cap_cert_pem=cert_pem)
     push = MockChannel("push")

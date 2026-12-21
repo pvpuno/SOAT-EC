@@ -12,7 +12,7 @@ Fases 1 y 2 en curso: datos PostGIS, ingestor INAMHI (mock), motor de reglas y p
 | Modelo de datos + migración | listo |
 | Seed de zonas (ejemplo) | listo |
 | Ingestor INAMHI | listo con mock; falta validar contra la API real |
-| Motor de reglas | listo (umbral físico, prioridad por vulnerabilidad, ventana, histéresis, dedup) |
+| Motor de reglas | listo (umbral efectivo, ventana, histéresis, dedup) |
 | Generador CAP 1.2 (XSD oficial) | listo; falta Update/Cancel y firma |
 | API de moderación (JWT, roles, auditoría) | lista |
 | Endpoints públicos (zonas, avisos, CAP) | listos |
@@ -38,23 +38,6 @@ python scripts/worker.py --once      # despacha las aprobadas (canales SIMULADOS
 **Regla de dos personas:** las alertas `severe`/`extreme`, o con respuesta `Evacuate`, necesitan la aprobación de dos moderadores *distintos*; con una sola quedan `pending`. Un rechazo cancela el aviso. El respaldo está en la base de datos, no solo en el código. La respuesta por defecto es `Prepare`.
 
 Roles: `viewer` (lee) < `operator` (+ auditoría) < `approver` (aprueba/rechaza) < `admin`. Documentación interactiva en `/docs`.
-
-## Estado hidrológico del sistema
-
-- **Implementado:** doble canal de umbrales (`stage_m` observacional y `discharge_m3s` predictivo),
-  separación entre umbral físico y prioridad de respuesta, conector GEOGLOWS con mock y fixtures,
-  control de calidad de ensamble, inversión acotada de curvas, auditoría `forecast_evaluations` y
-  semilla de correspondencias candidatas.
-- **Bloqueado:** el canal predictivo está deshabilitado con
-  `enable_geoglows_predictive_channel=false`. No consulta GEOGLOWS ni genera alertas mientras esté
-  apagado. Las cinco correspondencias iniciales están `pending` y con `activation_allowed=false`.
-- **Requiere validación externa:** correspondencias tramo–zona, tiempos de viaje, umbrales
-  hidrológicos, datum y vigencia de las curvas INAMHI, y calibración local del umbral de excedencia
-  del 40 %. Las zonas ESM-ESMER-01, ESM-RVERD-01, ESM-QUINI-01 y MAN-PORTO-01 quedan
-  `no_geoglows` hasta demostrar una correspondencia válida.
-- La señal predictiva, si algún día se habilita, nace `pending` y requiere moderación; no se
-  auto-aprueba ni sustituye los avisos oficiales. Detalle en `docs/DISENO_HIDROLOGICO.md` y
-  `ROADMAP.md`.
 
 ## Documentación
 - `SPEC.md` — especificación técnica
