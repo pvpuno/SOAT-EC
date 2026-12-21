@@ -59,7 +59,7 @@ def set_action(s, **patch):
 
 
 def one_alert(s):
-    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
+    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
     return a
 
 

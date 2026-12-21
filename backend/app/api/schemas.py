@@ -69,6 +69,7 @@ class AlertModeration(BaseModel):
     urgency: str
     event: str
     response_type: str
+    response_priority: float = 1.0
     headline: str
     description: str | None
     instruction: str | None

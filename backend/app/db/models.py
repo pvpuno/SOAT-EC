@@ -20,6 +20,8 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     Numeric,
+    SmallInteger,
+    String,
     Text,
     UniqueConstraint,
     func,
@@ -115,6 +117,9 @@ class Alert(Base):
     urgency: Mapped[str] = mapped_column(Text)
     certainty: Mapped[str] = mapped_column(Text, server_default="Likely")
     response_type: Mapped[str] = mapped_column(Text, server_default="Prepare")
+    response_priority: Mapped[Decimal] = mapped_column(
+        Numeric, default=1.0, server_default="1.0", nullable=False
+    )
     approvals_required: Mapped[int] = mapped_column(Integer, server_default="1")
     event: Mapped[str] = mapped_column(Text)
     headline: Mapped[str] = mapped_column(Text)
@@ -233,3 +238,92 @@ class AlertApproval(Base):
     )
     moderator: Mapped[str] = mapped_column(Text, primary_key=True)
     approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), **NOW)
+
+
+class ZoneReachMapping(Base):
+    __tablename__ = "zone_reach_mapping"
+    mapping_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), **UUID_PK)
+    zone_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("zones.id"), nullable=False)
+    river_id: Mapped[str] = mapped_column(String(9), nullable=False)
+    relation_type: Mapped[str] = mapped_column(Text, nullable=False)
+    distance_km: Mapped[Decimal | None] = mapped_column(Numeric)
+    network_distance_km: Mapped[Decimal | None] = mapped_column(Numeric)
+    travel_time_h: Mapped[Decimal | None] = mapped_column(Numeric)
+    contributing_area_fraction: Mapped[Decimal | None] = mapped_column(Numeric)
+    strahler_order: Mapped[int | None] = mapped_column(SmallInteger)
+    confidence: Mapped[str] = mapped_column(Text, nullable=False)
+    validation_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
+    validated_by: Mapped[str | None] = mapped_column(String(255))
+    validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    activation_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    source_network_version: Mapped[str | None] = mapped_column(String(100))
+    notes: Mapped[str | None] = mapped_column(Text)
+    __table_args__ = (UniqueConstraint("zone_id", "river_id", "relation_type"),)
+
+
+class ZoneForecastCoverage(Base):
+    __tablename__ = "zone_forecast_coverage"
+    zone_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("zones.id"), primary_key=True)
+    coverage_status: Mapped[str] = mapped_column(Text, nullable=False)
+    last_validation: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), **NOW)
+
+
+class RatingCurve(Base):
+    __tablename__ = "rating_curves"
+    curve_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), **UUID_PK)
+    station_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("stations.id"), nullable=False)
+    river_id: Mapped[str | None] = mapped_column(String(9))
+    formula_type: Mapped[str] = mapped_column(Text, nullable=False)
+    coefficient_a: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
+    coefficient_b: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
+    stage_offset: Mapped[Decimal] = mapped_column(Numeric, nullable=False, server_default="0")
+    stage_min_m: Mapped[Decimal | None] = mapped_column(Numeric)
+    stage_max_m: Mapped[Decimal | None] = mapped_column(Numeric)
+    discharge_min_m3s: Mapped[Decimal | None] = mapped_column(Numeric)
+    discharge_max_m3s: Mapped[Decimal | None] = mapped_column(Numeric)
+    valid_from: Mapped[date | None] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    uncertainty_metadata = mapped_column(JSONB)
+    source_document: Mapped[str | None] = mapped_column(Text)
+    validation_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
+
+
+class ZoneThreshold(Base):
+    __tablename__ = "zone_thresholds"
+    threshold_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), **UUID_PK)
+    zone_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("zones.id"), nullable=False)
+    metric: Mapped[str] = mapped_column(Text, nullable=False)
+    threshold_category: Mapped[str] = mapped_column(Text, nullable=False)
+    threshold_value: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
+    unit: Mapped[str] = mapped_column(String(20), nullable=False)
+    season_month: Mapped[int | None] = mapped_column(SmallInteger)
+    valid_from: Mapped[date | None] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    source_type: Mapped[str | None] = mapped_column(String(100))
+    source_reference: Mapped[str | None] = mapped_column(Text)
+    validation_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
+
+
+class ForecastEvaluation(Base):
+    __tablename__ = "forecast_evaluations"
+    evaluation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), **UUID_PK)
+    forecast_run_id: Mapped[str | None] = mapped_column(Text)
+    zone_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("zones.id"), nullable=False)
+    river_id: Mapped[str | None] = mapped_column(String(9))
+    threshold_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("zone_thresholds.threshold_id")
+    )
+    forecast_issue_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    predicted_event_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    predicted_arrival_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ensemble_valid_count: Mapped[int | None] = mapped_column(Integer)
+    ensemble_exceedance_count: Mapped[int | None] = mapped_column(Integer)
+    exceedance_probability: Mapped[Decimal | None] = mapped_column(Numeric)
+    mapping_confidence: Mapped[str | None] = mapped_column(Text)
+    data_quality: Mapped[str | None] = mapped_column(Text)
+    lead_time_hours: Mapped[Decimal | None] = mapped_column(Numeric)
+    decision: Mapped[str] = mapped_column(Text, nullable=False)
+    decision_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), **NOW)

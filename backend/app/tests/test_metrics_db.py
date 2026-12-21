@@ -25,7 +25,7 @@ def client(s):
 
 
 def test_metrics_endpoint_agregados_y_formato(client, s):
-    cycle(s, [4.2, 4.3, 4.5])  # estación fresca + una alerta pending
+    cycle(s, [5.2, 5.3, 5.5])  # estación fresca + una alerta pending
     app.dependency_overrides[get_now] = lambda: NOW  # las lecturas del cycle están fechadas en NOW
     r = client.get("/metrics")
     assert r.status_code == 200
@@ -37,7 +37,7 @@ def test_metrics_endpoint_agregados_y_formato(client, s):
 
 
 def test_metrics_muestra_estacion_obsoleta(client, s):
-    cycle(s, [4.2, 4.3, 4.5])
+    cycle(s, [5.2, 5.3, 5.5])
     s.execute(text("UPDATE stations SET last_reading_at = :ts"),
               {"ts": datetime.now(UTC) - timedelta(hours=3)})
     s.commit()
@@ -45,7 +45,7 @@ def test_metrics_muestra_estacion_obsoleta(client, s):
 
 
 def test_watchdog_reporta_una_vez_por_estacion_y_dia(s):
-    cycle(s, [4.2, 4.3, 4.5])
+    cycle(s, [5.2, 5.3, 5.5])
     now = datetime.now(UTC)
     s.execute(text("UPDATE stations SET last_reading_at = :ts"),
               {"ts": now - timedelta(hours=3)})
