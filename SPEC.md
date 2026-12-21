@@ -182,6 +182,7 @@ CREATE TABLE zones (
     geom          GEOMETRY(Polygon, 4326) NOT NULL CHECK (ST_IsValid(geom)),
     population    INTEGER,
     vulnerability NUMERIC(3,2) CHECK (vulnerability BETWEEN 0 AND 1),
+    vuln_weight   NUMERIC,                              -- NULL = default global config.VULN_WEIGHT
     timezone      TEXT NOT NULL DEFAULT 'America/Guayaquil',
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -357,7 +358,7 @@ Soporta `all`, `any` y `not`. Validar con JSON Schema al crear/editar reglas.
 ### 7.3 Umbral físico, prioridad, ventana, histéresis y deduplicación
 
 - **Umbral físico:** `hazard_threshold = threshold_X`, sin multiplicar por vulnerability. El canal observacional usa `stage_m` y el predictivo `discharge_m3s`; una zona puede tener umbrales en ambas unidades.
-- **Prioridad de respuesta:** `response_priority = base × (1 + VULN_WEIGHT × vulnerability_acotada)`. La vulnerabilidad no modifica el nivel ni el caudal umbral; el coeficiente es configurable (`config.VULN_WEIGHT`).
+- **Prioridad de respuesta:** `response_priority = base × (1 + vuln_weight × vulnerability_acotada)`. `vuln_weight` se lee de `zones.vuln_weight` y, si es `NULL`, usa el default global `config.VULN_WEIGHT` (0.25 por defecto). La vulnerabilidad no modifica el nivel ni el caudal umbral.
 - **Ventana móvil:** se exigen `min_consecutive` lecturas de las últimas `n` con `quality = 'ok'`. Evita falsos positivos por picos aislados.
 - **Histéresis:** la regla se rearma cuando el valor baja de `0.9 × hazard_threshold` durante 3 lecturas.
 - **Deduplicación:** mientras exista una alerta vigente (`sent`, no expirada) para la misma `(rule_id, zona)`, no se crea otra. Si la severidad sube se emite un `Update` con `<references>` a la anterior; si el riesgo cesa, un `Cancel`.

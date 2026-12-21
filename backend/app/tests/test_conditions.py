@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from app.rule_engine.conditions import (
     ForecastPoint,
@@ -11,6 +12,7 @@ from app.rule_engine.conditions import (
     rearmed,
     response_priority,
     window_satisfied,
+    zone_vuln_weight,
 )
 
 NOW = datetime(2026, 12, 18, 14, 0, tzinfo=UTC)
@@ -56,6 +58,11 @@ def test_vulnerabilidad_cambia_prioridad_no_el_umbral_fisico():
     assert not eval_condition(LEAF, c, 0.8, W, NOW)
     assert response_priority(0.8, W) > response_priority(0.0, W)
     assert eval_condition(LEAF, ctx([5.2, 5.3, 5.4]), 0.8, W, NOW)
+
+
+def test_peso_por_zona_usa_default_global_si_es_nulo():
+    assert zone_vuln_weight(SimpleNamespace(vuln_weight=None), 0.4) == 0.4
+    assert zone_vuln_weight(SimpleNamespace(vuln_weight=0.1), 0.4) == 0.1
 
 
 def test_tipo_y_metrica_deben_coincidir():

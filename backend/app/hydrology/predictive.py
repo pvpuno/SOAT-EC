@@ -22,7 +22,7 @@ from app.hydrology.ensemble import EnsembleAssessment, assess_ensemble
 from app.ingestor.geoglows import GeoglowsClient, _parse_dt
 from app.ingestor.inamhi import InamhiError
 from app.moderation import required_approvals
-from app.rule_engine.conditions import response_priority
+from app.rule_engine.conditions import response_priority, zone_vuln_weight
 
 log = logging.getLogger(__name__)
 
@@ -115,7 +115,12 @@ def evaluate_zone_forecast(
     now: datetime,
     settings: Settings,
 ) -> tuple[ForecastEvaluation, Alert | None]:
-    """Evalúa un tramo--zona--umbral y persiste la decisión, incluso sin alerta."""
+    """Evalúa un tramo--zona--umbral y persiste la decisión, incluso sin alerta.
+
+    Con el flag apagado, una llamada directa sí evalúa y audita con
+    ``decision='feature_flag_disabled'``; no es un no-op. El entry point
+    ``run_predictive_channel`` sí es un no-op cuando el flag está apagado.
+    """
     if threshold.metric != "discharge_m3s":
         raise ValueError("el canal predictivo solo evalúa umbrales discharge_m3s")
     try:
@@ -253,7 +258,9 @@ def _create_pending_predictive_alert(
         source_ref=f"geoglows:{mapping.river_id}:{evaluation.forecast_run_id}",
         rule_id=None, status="pending", created_at=now, severity=severity,
         urgency="Expected", certainty="Possible", event="Flood", response_type="Prepare",
-        response_priority=response_priority(zone.vulnerability, settings.vuln_weight),
+        response_priority=response_priority(
+            zone.vulnerability, zone_vuln_weight(zone, settings.vuln_weight)
+        ),
         approvals_required=required_approvals(severity, "Prepare", settings),
         headline=f"[NO OFICIAL] Posible crecida pronosticada en {zone.name}",
         description=(

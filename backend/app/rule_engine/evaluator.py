@@ -29,6 +29,7 @@ from app.rule_engine.conditions import (
     primary_leaf,
     rearmed,
     response_priority,
+    zone_vuln_weight,
 )
 from app.rule_engine.rules import RuleError, validate_rule
 from app.rule_engine.templates import render
@@ -77,8 +78,9 @@ def evaluate_rule(
     vf = tz.get("filter", {}).get("vulnerability")
     min_vuln = vf["value"] if vf and vf["op"] in (">=", ">") else None
     candidates = geo.target_zones(session, station.id, tz["buffer_m"], min_vuln)
+    weights = {z.id: zone_vuln_weight(z, settings.vuln_weight) for z in candidates}
     hits = [z for z in candidates
-            if eval_condition(cond, ctx, z.vulnerability, settings.vuln_weight, now)]
+            if eval_condition(cond, ctx, z.vulnerability, weights[z.id], now)]
     if not hits:
         return None
 
@@ -107,7 +109,8 @@ def evaluate_rule(
             "code": z.code,
             "vulnerability": z.vulnerability,
             "vulnerability_score": z.vulnerability,
-            "response_priority": round(response_priority(z.vulnerability, settings.vuln_weight), 3),
+            "vuln_weight": weights[z.id],
+            "response_priority": round(response_priority(z.vulnerability, weights[z.id]), 3),
         }
         if leaf and ctx.thresholds.get(leaf["value_ref"]) is not None:
             item["hazard_threshold"] = round(hazard_threshold(ctx.thresholds[leaf["value_ref"]]), 3)
