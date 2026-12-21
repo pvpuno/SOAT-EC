@@ -102,7 +102,7 @@ flowchart TB
 
 1. El ingestor consulta INAMHI cada 5 min (o recibe push/webhook), idempotente por `(station_id, ts, source)`.
 2. Normaliza y persiste en PostGIS; publica en Redis Streams.
-3. El rule-engine evalúa reglas por zona (intersección geoespacial + umbral efectivo + ventana móvil).
+3. El rule-engine evalúa reglas por zona (intersección geoespacial + umbral físico + ventana móvil); la vulnerabilidad ajusta la prioridad, no el umbral.
 4. Si se cumple y no hay alerta vigente equivalente (§7.3) → crea propuesta en `pending` (o `approved` si `auto_approve`).
 5. SNGR aprueba, rechaza o la propuesta escala por timeout (§7.4).
 6. cap-generator produce XML CAP 1.2 firmado y validado → dispatcher envía por canal en paralelo.
@@ -354,13 +354,19 @@ Soporta `all`, `any` y `not`. Validar con JSON Schema al crear/editar reglas.
 
 `buffer_km` pasa a `buffer_m` y se ejecuta con `ST_DWithin(zones.geom::geography, station.geom::geography, :buffer_m)`.
 
-### 7.3 Umbral efectivo, ventana, histéresis y deduplicación
+### 7.3 Umbral físico, prioridad, ventana, histéresis y deduplicación
 
-- **Umbral efectivo:** `T_ef = threshold_X × (1 − 0.25 × vulnerability)`. El coeficiente 0.25 es configurable (`config.VULN_WEIGHT`); a mayor vulnerabilidad, umbral más bajo.
+- **Umbral físico:** `hazard_threshold = threshold_X`, sin multiplicar por vulnerability. El canal observacional usa `stage_m` y el predictivo `discharge_m3s`; una zona puede tener umbrales en ambas unidades.
+- **Prioridad de respuesta:** `response_priority = base × (1 + VULN_WEIGHT × vulnerability_acotada)`. La vulnerabilidad no modifica el nivel ni el caudal umbral; el coeficiente es configurable (`config.VULN_WEIGHT`).
 - **Ventana móvil:** se exigen `min_consecutive` lecturas de las últimas `n` con `quality = 'ok'`. Evita falsos positivos por picos aislados.
-- **Histéresis:** la regla se rearma cuando el valor baja de `0.9 × T_ef` durante 3 lecturas.
+- **Histéresis:** la regla se rearma cuando el valor baja de `0.9 × hazard_threshold` durante 3 lecturas.
 - **Deduplicación:** mientras exista una alerta vigente (`sent`, no expirada) para la misma `(rule_id, zona)`, no se crea otra. Si la severidad sube se emite un `Update` con `<references>` a la anterior; si el riesgo cesa, un `Cancel`.
 - **Cooldown:** `rules.cooldown_min` por `(rule_id, zona)`.
+- **Canal predictivo:** `enable_geoglows_predictive_channel=false` por defecto; mientras esté
+  apagado no se consulta GEOGLOWS ni se generan alertas. Los horizontes configurables son 72 h
+  (operacional), 120 h (vigilancia reforzada) y 336 h (perspectiva). La probabilidad de excedencia
+  usa `ensemble_exceedance_probability_min=0.40` y `ensemble_min_valid_members=41`, sujeta a
+  validación local. Las evaluaciones se auditan en `forecast_evaluations`.
 
 ### 7.4 Aprobación y escalamiento
 
@@ -552,7 +558,7 @@ Roles: `viewer`, `operator`, `approver` (SNGR), `admin`.
 
 ## 15. Estrategia de pruebas
 
-- **Unitarias:** evaluador (umbral efectivo, ventana, histéresis, dedup), severity_map, generador CAP (XSD, polígono lat/lon, firma).
+- **Unitarias:** evaluador (umbral físico y prioridad, ventana, histéresis, dedup), severity_map, generador CAP (XSD, polígono lat/lon, firma).
 - **Propiedad/geo:** casos con buffer en metros comparados contra cálculo en UTM.
 - **Integración:** mocks de INAMHI/ARCOTEL con `respx`; PostGIS real en contenedor (testcontainers).
 - **E2E:** Playwright (panel), Detox (app).
@@ -601,7 +607,7 @@ App ciudadana offline-first + panel admin. Spec completa en `SPEC.md`.
 2. Todo modelo nuevo va con migración Alembic y seed en `data/`.
 3. CAP XML se valida contra `backend/app/cap/schemas/cap_1_2.xsd` antes de firmar y enviar.
 4. Consultas geoespaciales siempre con PostGIS. Distancias en metros: `geography` o EPSG:32717, nunca grados.
-5. No hardcodear umbrales: leer de `stations.threshold_*` y `zones.vulnerability` (umbral efectivo, SPEC §7.3).
+5. No hardcodear umbrales: leer de `stations.threshold_*` o `zone_thresholds`; `zones.vulnerability` solo ajusta la prioridad de respuesta (SPEC §7.3).
 6. Mobile: componentes funcionales y hooks; estado global con Zustand.
 7. Admin: TanStack Query para datos; MapLibre para mapas.
 8. Seguridad: nunca loggear PII (phone, device_token). Usar `redact()`.
@@ -639,7 +645,7 @@ App ciudadana offline-first + panel admin. Spec completa en `SPEC.md`.
 
 ## 18. Criterios de aceptación del MVP
 
-1. Al inyectar una lectura que cumple la ventana móvil sobre `threshold_alert` efectivo, el sistema genera la propuesta en < 30 s.
+1. Al inyectar una lectura que cumple la ventana móvil sobre `threshold_alert` físico, el sistema genera la propuesta en < 30 s.
 2. El CAP generado valida contra el XSD de CAP 1.2 sin errores y el polígono usa orden lat,lon con anillo cerrado.
 3. El dispatcher simulado registra envío exitoso a los 4 canales en `alert_events`; con un canal forzado a fallar, reintenta y marca `partial` sin bloquear los demás.
 4. Una lectura aislada (1 de 3) **no** dispara alerta; una vigente no se duplica (dedup) y la escalada genera `Update`.
@@ -660,7 +666,7 @@ App ciudadana offline-first + panel admin. Spec completa en `SPEC.md`.
 | 3 | Mapeo de severidad y `CHECK` en `urgency`, `event`, `certainty` | BD en minúscula vs. CAP capitalizado |
 | 4 | Criterio 4 del MVP reformulado | Un push no llega en modo avión |
 | 5 | Dos SLO (automática vs. con aprobación) y escalamiento | La v1 mezclaba aprobación humana con < 5 min |
-| 6 | Umbral efectivo, ventana, histéresis, dedup, cooldown | Evitar falsos positivos y alertas repetidas |
+| 6 | Umbral físico, prioridad por vulnerabilidad, ventana, histéresis, dedup, cooldown | Evitar falsos positivos sin alterar magnitudes físicas |
 | 7 | CAP `Update`/`Cancel`, `expires`, firma, `status=Test` fuera de prod | Ciclo de vida completo y seguridad en dev |
 | 8 | Polígono CAP en orden lat,lon generado desde PostGIS | El ejemplo tenía placeholder y GeoJSON usa lon,lat |
 | 9 | `sender` configurable y a confirmar | `snr@soat.gob.ec` parecía un typo |

@@ -68,7 +68,16 @@ class Settings(BaseSettings):
     two_person_for_evacuate: bool = True
     min_approvals_high_risk: int = 2
 
-    vuln_weight: float = 0.25  # umbral efectivo = umbral * (1 - vuln_weight * vulnerabilidad)
+    # La vulnerabilidad modifica únicamente la prioridad operativa, nunca el umbral físico.
+    vuln_weight: float = 0.25
+    ensemble_exceedance_probability_min: float = 0.40  # sujeto a validación local
+    ensemble_min_valid_members: int = 41
+    operational_horizon_h: float = 72
+    medium_horizon_h: float = 120
+    long_horizon_h: float = 336
+    enable_geoglows_predictive_channel: bool = False
+    allow_low_confidence_trigger: bool = False
+    require_mapping_approved: bool = True
 
     # Gestión automática de particiones mensuales de readings en cada ciclo del worker.
     # Para retenciones/borrados use backend/scripts/manage_partitions.py.

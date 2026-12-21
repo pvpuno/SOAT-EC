@@ -29,7 +29,7 @@ def published(s, **patch):
     """Alerta del motor ya aprobada y despachada (publicada)."""
     if patch:
         set_action(s, **patch)
-    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts
+    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts
     approve_quorum(s, a)
     dispatch_alert(s, a, {"push": MockChannel("push")}, NOW)
     assert a.status == "sent"
@@ -83,7 +83,7 @@ def test_escalar_prepare_a_evacuate_exige_dos_y_despacha_update(s):
 
 
 def test_solo_publicadas_admiten_update_o_cancel(s):
-    (a,) = cycle(s, [4.2, 4.3, 4.5]).alerts  # pending, no publicada
+    (a,) = cycle(s, [5.2, 5.3, 5.5]).alerts  # pending, no publicada
     with pytest.raises(ModerationError, match="publicado"):
         create_cancel(s, a.id, "ana", "motivo válido", NOW)
     with pytest.raises(ModerationError, match="publicado"):

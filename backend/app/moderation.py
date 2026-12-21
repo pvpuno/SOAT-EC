@@ -157,6 +157,7 @@ def _spawn_child(
         description=changes.get("description", parent.description),
         instruction=changes.get("instruction", parent.instruction),
         expires_at=parent.expires_at, approvals_required=approvals_required, evidence=evidence,
+        response_priority=parent.response_priority,
     )
     session.add(child)
     session.flush()

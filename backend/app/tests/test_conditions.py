@@ -1,15 +1,15 @@
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
 from app.rule_engine.conditions import (
     ForecastPoint,
     ReadingPoint,
     StationCtx,
     effective_threshold,
     eval_condition,
+    hazard_threshold,
     primary_leaf,
     rearmed,
+    response_priority,
     window_satisfied,
 )
 
@@ -29,11 +29,12 @@ LEAF = {"station_type": "hidro", "metric": "level_m", "op": ">=", "value_ref": "
         "window": {"n": 3, "min_consecutive": 3}}
 
 
-def test_umbral_efectivo_baja_con_la_vulnerabilidad():
+def test_umbral_efectivo_es_alias_del_umbral_fisico():
     assert effective_threshold(5.0, 0.0, W) == 5.0
-    assert effective_threshold(5.0, 0.8, W) == pytest.approx(4.0)
+    assert effective_threshold(5.0, 0.8, W) == 5.0
     assert effective_threshold(5.0, None, W) == 5.0
-    assert effective_threshold(5.0, 9.0, W) == pytest.approx(3.75)  # vulnerabilidad acotada a 1
+    assert effective_threshold(5.0, 9.0, W) == 5.0
+    assert hazard_threshold(5.0, 0.8, W) == hazard_threshold(5.0, 0.0, W)
 
 
 def test_pico_aislado_no_dispara():
@@ -50,10 +51,11 @@ def test_min_consecutive_menor_que_n():
     assert not window_satisfied([9.0, 9.0, 2.0, 9.0], ">=", 5.0, 4, 2)
 
 
-def test_vulnerabilidad_adelanta_la_alerta():
-    c = ctx([4.2, 4.3, 4.4])  # bajo el umbral base (5.0) pero sobre el efectivo de 4.0
-    assert not eval_condition(LEAF, c, 0.0, W, NOW)
-    assert eval_condition(LEAF, c, 0.8, W, NOW)
+def test_vulnerabilidad_cambia_prioridad_no_el_umbral_fisico():
+    c = ctx([4.2, 4.3, 4.4])
+    assert not eval_condition(LEAF, c, 0.8, W, NOW)
+    assert response_priority(0.8, W) > response_priority(0.0, W)
+    assert eval_condition(LEAF, ctx([5.2, 5.3, 5.4]), 0.8, W, NOW)
 
 
 def test_tipo_y_metrica_deben_coincidir():
@@ -66,6 +68,12 @@ def test_umbral_nulo_no_dispara():
     c = ctx([9, 9, 9])
     c.thresholds["threshold_alert"] = None
     assert not eval_condition(LEAF, c, 0.5, W, NOW)
+
+
+def test_alias_level_m_y_stage_m_son_simetricos():
+    c = ctx([9, 9, 9])
+    c.metric = "stage_m"
+    assert eval_condition({**LEAF, "metric": "level_m"}, c, 0.5, W, NOW)
 
 
 def test_pronostico_acumulado_en_ventana():
