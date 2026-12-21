@@ -16,6 +16,8 @@ dependencies = [
   "redis>=5.0",
   "pyjwt>=2.8",
   "signxml>=5.0",
+  "geoglows>=2.2",
+  "pytz>=2024.1",
 ]
 
 [project.optional-dependencies]

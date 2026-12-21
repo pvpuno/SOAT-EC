@@ -1,0 +1,11 @@
+{
+ "zone_code": "GYE-NOBOL-01",
+ "point_lat": -1.92,
+ "point_lon": -79.62,
+ "river_id": 670046499,
+ "outlet_lat": -1.912556,
+ "outlet_lon": -79.619667,
+ "outlet_in_zone": true,
+ "distance_km": 0.83,
+ "source": "geoglows package-metadata-table.parquet + seed_zones.geojson (2026-12-20)"
+}

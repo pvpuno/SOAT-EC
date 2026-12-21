@@ -1,0 +1,105 @@
+[
+ {
+  "zone_code": "ESM-ESMER-01",
+  "outlets_inside": [],
+  "nearest_river_id": 670067894,
+  "nearest_outlet": [
+   0.9457777777775433,
+   -79.64122222222188
+  ],
+  "distance_km": 1.86
+ },
+ {
+  "zone_code": "ESM-ATACA-01",
+  "outlets_inside": [
+   670057657,
+   670068922
+  ],
+  "nearest_river_id": 670057657,
+  "nearest_outlet": [
+   0.8648888888886521,
+   -79.83822222222189
+  ],
+  "distance_km": 0.6
+ },
+ {
+  "zone_code": "ESM-MUISN-01",
+  "outlets_inside": [
+   670058690,
+   670089411
+  ],
+  "nearest_river_id": 670058690,
+  "nearest_outlet": [
+   0.6086666666664229,
+   -80.01055555555523
+  ],
+  "distance_km": 1.12
+ },
+ {
+  "zone_code": "ESM-RVERD-01",
+  "outlets_inside": [],
+  "nearest_river_id": 670068917,
+  "nearest_outlet": [
+   0.9931111111108777,
+   -79.63455555555521
+  ],
+  "distance_km": 12.76
+ },
+ {
+  "zone_code": "ESM-QUINI-01",
+  "outlets_inside": [],
+  "nearest_river_id": 670088398,
+  "nearest_outlet": [
+   0.33788888888863866,
+   -79.46733333333299
+  ],
+  "distance_km": 2.01
+ },
+ {
+  "zone_code": "ESM-BORBO-01",
+  "outlets_inside": [
+   670085298
+  ],
+  "nearest_river_id": 670085298,
+  "nearest_outlet": [
+   1.0632222222219916,
+   -78.98455555555519
+  ],
+  "distance_km": 0.96
+ },
+ {
+  "zone_code": "ESM-SLORE-01",
+  "outlets_inside": [
+   670053545
+  ],
+  "nearest_river_id": 670053545,
+  "nearest_outlet": [
+   1.2973333333331087,
+   -78.8386666666663
+  ],
+  "distance_km": 0.83
+ },
+ {
+  "zone_code": "GYE-NOBOL-01",
+  "outlets_inside": [
+   670046499,
+   670052639
+  ],
+  "nearest_river_id": 670046499,
+  "nearest_outlet": [
+   -1.912555555555869,
+   -79.61966666666632
+  ],
+  "distance_km": 0.83
+ },
+ {
+  "zone_code": "MAN-PORTO-01",
+  "outlets_inside": [],
+  "nearest_river_id": 670070017,
+  "nearest_outlet": [
+   -1.063111111111402,
+   -80.4502222222219
+  ],
+  "distance_km": 1.46
+ }
+]
