@@ -49,6 +49,7 @@ class Zone(Base):
     geom = mapped_column(Geometry("POLYGON", srid=4326, spatial_index=False), nullable=False)
     population: Mapped[int | None] = mapped_column(Integer)
     vulnerability: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
+    vuln_weight: Mapped[Decimal | None] = mapped_column(Numeric)
     timezone: Mapped[str] = mapped_column(Text, server_default="America/Guayaquil")
     data_quality: Mapped[str] = mapped_column(Text, server_default="placeholder")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), **NOW)

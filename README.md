@@ -42,7 +42,8 @@ Roles: `viewer` (lee) < `operator` (+ auditoría) < `approver` (aprueba/rechaza)
 ## Estado hidrológico del sistema
 
 - **Implementado:** doble canal de umbrales (`stage_m` observacional y `discharge_m3s` predictivo),
-  separación entre umbral físico y prioridad de respuesta, conector GEOGLOWS con mock y fixtures,
+  separación entre umbral físico y prioridad de respuesta con `vuln_weight` por zona y default global,
+  conector GEOGLOWS con mock y fixtures,
   control de calidad de ensamble, inversión acotada de curvas, auditoría `forecast_evaluations` y
   semilla de correspondencias candidatas.
 - **Bloqueado:** el canal predictivo está deshabilitado con

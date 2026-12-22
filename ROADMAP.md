@@ -41,8 +41,9 @@
 
 - **Breaking change:** `hazard_threshold` ya no se multiplica por vulnerabilidad. El umbral físico
   se expresa en `stage_m` (canal observacional) o `discharge_m3s` (canal predictivo); la
-  vulnerabilidad modifica únicamente `response_priority` y la prioridad de gestión. Los tests que
-  asumían el multiplicador anterior fueron actualizados.
+  vulnerabilidad modifica únicamente `response_priority` y la prioridad de gestión. `vuln_weight`
+  puede configurarse por zona en `zones.vuln_weight` y usa `VULN_WEIGHT` como default global si es
+  `NULL`. Los tests que asumían el multiplicador anterior fueron actualizados.
 - **Fase de integración predictiva bloqueada hasta validación hidrológica de zone_reach_mapping y umbrales.**
   El feature flag `enable_geoglows_predictive_channel=false` es el valor inicial y el canal no
   consulta GEOGLOWS mientras esté apagado.

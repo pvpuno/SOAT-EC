@@ -115,6 +115,9 @@ def test_flag_apagado_aun_con_sobreumbral_no_crea_alerta_y_audita(s):
 
 def test_flag_activo_crea_solo_propuesta_pendiente_y_audita_llegada(s):
     zone, mapping, threshold = approved_threshold(s)
+    zone.vulnerability = 0.8
+    zone.vuln_weight = 0.5
+    s.flush()
     evaluation, alert = evaluate_zone_forecast(
         s,
         zone=zone,
@@ -131,5 +134,6 @@ def test_flag_activo_crea_solo_propuesta_pendiente_y_audita_llegada(s):
     assert evaluation.lead_time_hours == 1
     assert alert is not None and alert.status == "pending"
     assert alert.approvals_required == 2
+    assert float(alert.response_priority) == pytest.approx(1.4)
     validate_cap_xml(alert.cap_xml)
     assert s.get(ForecastEvaluation, evaluation.evaluation_id).decision == "pending_moderation"

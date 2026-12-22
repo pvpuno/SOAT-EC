@@ -68,6 +68,7 @@ class Settings(BaseSettings):
     two_person_for_evacuate: bool = True
     min_approvals_high_risk: int = 2
 
+    # Default global de response_priority; zones.vuln_weight puede sobrescribirlo por zona.
     # La vulnerabilidad modifica únicamente la prioridad operativa, nunca el umbral físico.
     vuln_weight: float = 0.25
     ensemble_exceedance_probability_min: float = 0.40  # sujeto a validación local

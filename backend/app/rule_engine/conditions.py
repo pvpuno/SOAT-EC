@@ -46,6 +46,12 @@ def clamp_vulnerability(vulnerability: float | None) -> float:
     return min(max(float(vulnerability or 0.0), 0.0), 1.0)
 
 
+def zone_vuln_weight(zone: object, default: float) -> float:
+    """Usa el peso de la zona o el default global cuando el campo es NULL."""
+    value = getattr(zone, "vuln_weight", None)
+    return float(default if value is None else value)
+
+
 def hazard_threshold(base: float, vulnerability: float | None = None, weight: float = 0.25) -> float:
     """Umbral hidráulico físico; la vulnerabilidad no lo modifica."""
     return float(base)

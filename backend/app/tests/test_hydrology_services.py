@@ -43,6 +43,23 @@ def test_rating_curve_valida_invierte_dentro_del_rango():
     assert result.uncertainty_available is True
 
 
+def test_rating_curve_ecuacion_inamhi_real():
+    real = curve(
+        coefficient_a=39.1492,
+        coefficient_b=2.01386,
+        stage_offset=0.63,
+        stage_min_m=0,
+        stage_max_m=7.30,
+        discharge_min_m3s=None,
+        discharge_max_m3s=None,
+    )
+    expected_stage = 2.0
+    discharge = 39.1492 * (expected_stage + 0.63) ** 2.01386
+    result = invert_discharge_to_stage(real, discharge, at_date=date(2026, 1, 1))
+    assert result.status == "valid"
+    assert result.stage_m == pytest.approx(expected_stage, rel=1e-9)
+
+
 def test_rating_curve_expirada_no_convierte():
     result = invert_discharge_to_stage(
         curve(valid_to=date(2020, 12, 31)), 18, at_date=date(2026, 1, 1)

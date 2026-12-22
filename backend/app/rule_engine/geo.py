@@ -12,10 +12,11 @@ class ZoneTarget:
     code: str
     name: str
     vulnerability: float | None
+    vuln_weight: float | None = None
 
 
 _Q = text("""
-SELECT z.id, z.code, z.name, z.vulnerability
+SELECT z.id, z.code, z.name, z.vulnerability, z.vuln_weight
 FROM zones z JOIN stations s ON s.id = :station_id
 WHERE ST_DWithin(z.geom::geography, s.geom::geography, :buffer_m)
   AND (CAST(:min_vuln AS numeric) IS NULL OR z.vulnerability >= :min_vuln)
@@ -33,6 +34,7 @@ def target_zones(
         ZoneTarget(
             r.id, r.code, r.name,
             float(r.vulnerability) if r.vulnerability is not None else None,
+            float(r.vuln_weight) if r.vuln_weight is not None else None,
         )
         for r in rows
     ]

@@ -167,5 +167,9 @@ tramo–zona y los umbrales. Véase `docs/DISENO_HIDROLOGICO.md`.
   determinístico de alta resolución se muestra por separado y no cuenta como miembro probabilístico.
 - Las curvas vencidas o con `Q` fuera de `[Qmin, Qmax]` devuelven `curve_expired` o `out_of_range`
   y `stage_m=NULL`; el servicio no extrapola ni sustituye silenciosamente por el extremo del rango.
+- El test `test_rating_curve_ecuacion_inamhi_real` verifica la ecuación del informe
+  `Q = 39.1492(H + 0.63)^2.01386` y la recuperación del `H` esperado para un `Q` dentro de rango.
+  Debe pasar obligatoriamente antes de cargar cualquier curva real; no sustituye la validación de
+  vigencia, datum, rango, estación–tramo y monotonía de cada curva.
 - La frecuencia de actualización y las condiciones de reutilización de cada curva INAMHI deben
   confirmarse con el repositorio oficial antes de una carga de producción.
