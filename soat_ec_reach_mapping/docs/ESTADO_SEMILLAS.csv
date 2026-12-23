@@ -1,0 +1,10 @@
+zone_code,province,outlet_inside_reported,closest_outlet_distance_km,search_radius_km,river_id_reported,provisional_relation,network_distance_km,contributing_area_fraction,strahler_order,confidence_proposed,ambiguous,decision_note
+GYE-NOBOL-01,Guayas,true,0.00,5.00,670046499,inside,0.00,,,low,true,"Outlet reportado dentro; confirmar intersección de línea central y métricas con red real"
+ESM-ATACA-01,Esmeraldas,true,0.00,5.00,,inside,0.00,,,low,true,"Outlet reportado dentro; river_id no suministrado"
+ESM-MUISN-01,Esmeraldas,true,0.00,5.00,,inside,0.00,,,low,true,"Outlet reportado dentro; river_id no suministrado"
+ESM-BORBO-01,Esmeraldas,true,0.00,5.00,,inside,0.00,,,low,true,"Outlet reportado dentro; river_id no suministrado"
+ESM-SLORE-01,Esmeraldas,true,0.00,5.00,,inside,0.00,,,low,true,"Outlet reportado dentro; river_id no suministrado"
+ESM-ESMER-01,Esmeraldas,false,1.90,5.00,,pending_review,,,,low,true,"Sin ruta topológica demostrada en los datos entregados; proximidad no basta"
+ESM-RVERD-01,Esmeraldas,false,12.80,15.00,,no_geoglows,,,,low,true,"No asignar por proximidad; exigir ruta y fracción aportante >=0.05"
+ESM-QUINI-01,Esmeraldas,false,,10.00,,no_geoglows,,,,low,true,"No confirmado; verificar candidatos y conectividad en radio 10 km"
+MAN-PORTO-01,Manabí,false,,10.00,,no_geoglows,,,,low,true,"No confirmado; verificar candidatos y conectividad en radio 10 km"

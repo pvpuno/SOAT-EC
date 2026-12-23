@@ -1,0 +1,10 @@
+geopandas>=1.0,<2
+shapely>=2.0,<3
+pyproj>=3.6,<4
+SQLAlchemy>=2.0,<3
+geoalchemy2>=0.15,<1
+psycopg[binary]>=3.2,<4
+pandas>=2.2,<3
+pyarrow>=17,<24
+geoglows>=1.6.3,<2
+pytest>=8.0,<10
