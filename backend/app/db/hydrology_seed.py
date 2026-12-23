@@ -16,7 +16,6 @@ DEFAULT_PATH = Path(__file__).parents[2] / "data/hydrology_seed.json"
 NUMERIC_FIELDS = {
     "distance_km",
     "network_distance_km",
-    "travel_time_h",
     "contributing_area_fraction",
 }
 
@@ -62,10 +61,10 @@ def load_hydrology_seed(session: Session, path: Path = DEFAULT_PATH) -> dict[str
                 relation_type=relation_type,
                 distance_km=values.get("distance_km"),
                 network_distance_km=values.get("network_distance_km"),
-                travel_time_h=values.get("travel_time_h"),
+                travel_time_h=None,
                 contributing_area_fraction=values.get("contributing_area_fraction"),
                 strahler_order=values.get("strahler_order"),
-                confidence=values["confidence"],
+                confidence="low",
                 validation_status="pending",
                 validated_by=None,
                 validated_at=None,

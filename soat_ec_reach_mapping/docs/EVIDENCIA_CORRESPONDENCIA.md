@@ -18,7 +18,7 @@ La proximidad outlet–polígono se conserva como atributo de diagnóstico. **No
 
 **Resultado con la información disponible en esta solicitud:** se puede fijar el criterio y preparar el proceso ejecutable, pero no se pueden calcular valores reales de `network_distance_km`, `contributing_area_fraction`, `strahler_order` ni las cadenas de LINKNO para las nueve zonas. Faltan los polígonos efectivos, el archivo de líneas GEOGLOWS de las VPU correspondientes y la tabla real de metadata/outlets. No se inventan esos valores. Las decisiones por zona al final de este documento son estados de evidencia disponibles, no resultados de una ejecución GIS.
 
-Ninguna correspondencia debe pasar a `approved` ni a `activation_allowed=true` por este proceso. El cargador opcional solo inserta filas con `validation_status='pending'`, `confidence='low'`, `travel_time_h=NULL` y `activation_allowed=false`.
+Ninguna correspondencia debe pasar a `approved` ni a `activation_allowed=true` por este proceso. El importador backend recibe el CSV revisado y fuerza `validation_status='pending'`, `confidence='low'`, `travel_time_h=NULL` y `activation_allowed=false`; los campos de activación del CSV se ignoran.
 
 ## 2. Datos mínimos y procedencia
 
@@ -26,7 +26,7 @@ Ninguna correspondencia debe pasar a `approved` ni a `activation_allowed=true` p
 
 | Insumo | Campos mínimos | Uso |
 |---|---|---|
-| `zones` en PostGIS | `zone_id`, código de zona (`zone_code`) y polígono `geom` en SRID 4326 | Geometría de la zona de riesgo y FK de la correspondencia |
+| `zones` en PostGIS | `id` (UUID), código de zona (`code`) y polígono `geom` en SRID 4326 | Geometría de la zona de riesgo y FK de la correspondencia |
 | GEOGLOWS `streams_{vpu}.gpkg` | `LINKNO`, `DSLINKNO`, geometría LineString/MultiLineString, orden Strahler y, si están presentes, `USContArea`/`DSContArea` | Red dirigida y medición de recorrido sobre la línea central |
 | Metadata de outlets | `LINKNO`, `latitude`, `longitude`, área acumulada (`areasqkm` o equivalente), orden de cauce | Punto outlet y atributos del tramo candidato |
 | Versión del conjunto de datos | V2/VPU/fecha de descarga u otra etiqueta inmutable | Trazabilidad en `source_network_version` |
@@ -176,7 +176,7 @@ No se adopta una velocidad supuesta ni una relación distancia/velocidad genéri
 
 ### 4.5. GYE-NOBOL-01, ESM-ATACA-01, ESM-MUISN-01, ESM-BORBO-01 y ESM-SLORE-01
 
-Se informó que los cinco outlets están dentro de sus polígonos. Para cada par, la regla es `inside` cuando se verifica que la geometría del reach asociado intersecta el polígono. En ese caso `distance_km=0,00` y `network_distance_km=0,00`. La fracción de área y el orden de Strahler se obtienen de metadata real. Solo `GYE-NOBOL-01` tiene un ID facilitado (`670046499`); los otros cuatro `river_id` deben extraerse de la capa de outlets y dejarse trazados por fuente.
+Se informó que los cinco outlets están dentro de sus polígonos. Para cada par, la regla es `inside` cuando se verifica que la geometría del reach asociado intersecta el polígono. En ese caso `distance_km=0,00` y `network_distance_km=0,00`. La fracción de área y el orden de Strahler se obtienen de metadata real. Los candidatos grabados son `GYE-NOBOL-01` (`670046499`), `ESM-ATACA-01` (`670057657`), `ESM-MUISN-01` (`670058690`), `ESM-BORBO-01` (`670085298`) y `ESM-SLORE-01` (`670053545`); son evidencia pendiente, no correspondencias validadas, y la versión inmutable de la red debe suministrarse al ejecutar el pipeline.
 
 Aunque la clasificación geométrica sea `inside`, la fila de base de datos permanece `pending`, `low`, `activation_allowed=false`; la confianza propuesta puede ascender a `high` en el informe CSV después de validar la línea y descartar conflictos, no por este documento.
 
@@ -267,7 +267,7 @@ Referencias: [hidrografía GEOGLOWS RFS](https://training.geoglows.org/es/rfs/da
 | `inside` | El outlet del reach cae dentro del polígono y la línea central del reach asociado intersecta la zona. |
 | `upstream` | El outlet está fuera, pero una cadena dirigida aguas abajo desde ese outlet llega a un tramo cuya línea central intersecta la zona. |
 | `shared` | El mismo `river_id` tiene correspondencia demostrada con más de una zona. El CSV conserva la relación base (`inside`/`upstream`). |
-| `pending_review` | Existe proximidad que merece inspección, pero aún no se demostró una ruta topológica. No es un valor permitido por el ENUM de la tabla y no se inserta en ella. |
+| `pending_review` | Existe proximidad que merece inspección, pero aún no se demostró una ruta topológica. No es un valor permitido por la restricción CHECK de la tabla y no se inserta en ella. |
 | `no_geoglows` | No se encontró una correspondencia elegible para la versión de red y radio documentados. No equivale a afirmar que no exista río local. |
 | `travel_time_h` | Tiempo entre la respuesta observada/modelada en el reach y la llegada a la zona; requiere series observadas o modelo de tránsito calibrado. |
 | VPU | Unidad vectorial de procesamiento GEOGLOWS que agrupa cuencas para distribuir la hidrografía. |

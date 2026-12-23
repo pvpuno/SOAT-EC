@@ -21,8 +21,8 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
-from shapely.geometry import MultiLineString, Point, box
-from shapely.ops import transform
+from shapely.errors import GEOSException
+from shapely.geometry import MultiLineString, box
 from sqlalchemy import create_engine, text
 
 # Allow `python scripts/compute_zone_reach_mapping.py` from repository root.
@@ -30,15 +30,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.hydrology.network import (  # noqa: E402
+from app.hydrology.network import (
     DirectedRiverNetwork,
     Reach,
     apply_shared_relation,
     classify_pair,
     mark_primary_and_conflicts,
+    normalise_linkno,
     outlet_distance_to_zone_km,
     safe_database_record,
-    normalise_linkno,
 )
 
 LOG = logging.getLogger("soat_ec.mapping")
@@ -100,7 +100,7 @@ def load_zone_geometries(engine, args: argparse.Namespace) -> gpd.GeoDataFrame:
     query = text(
         f"SELECT \"{zone_id_col}\" AS zone_id, \"{zone_code_col}\" AS zone_code, "
         f"ST_AsEWKB(ST_Transform(\"{geom_col}\", 4326)) AS geom_wkb "
-        f"FROM {table} WHERE \"{zone_code_col}\" = ANY(:zone_codes)"
+        f"FROM {table} WHERE \"{zone_code_col}\" = ANY(CAST(:zone_codes AS text[]))"
     )
     # GeoAlchemy2 wraps EWKB as a typed geometry before Shapely conversion.
     try:
@@ -115,7 +115,12 @@ def load_zone_geometries(engine, args: argparse.Namespace) -> gpd.GeoDataFrame:
     records = []
     for row in result:
         raw_wkb = row["geom_wkb"]
-        geom = to_shape(WKBElement(raw_wkb, srid=4326, extended=True)) if raw_wkb is not None else None
+        if raw_wkb is None:
+            geom = None
+        elif isinstance(raw_wkb, WKBElement):
+            geom = to_shape(raw_wkb)
+        else:
+            geom = to_shape(WKBElement(raw_wkb, srid=4326, extended=True))
         if geom is None or geom.is_empty or not geom.is_valid:
             raise RuntimeError(f"Geometría nula/inválida en zona {row['zone_code']}")
         records.append({"zone_id": row["zone_id"], "zone_code": str(row["zone_code"]), "geom": geom})
@@ -169,9 +174,11 @@ def _normalise_metadata(metadata: pd.DataFrame | None) -> tuple[dict[str, dict[s
     }
     records: dict[str, dict[str, Any]] = {}
     for _, row in metadata.iterrows():
-        linkno = str(int(float(row[link_col]))) if pd.notna(row[link_col]) else ""
-        if not linkno:
+        if pd.isna(row[link_col]):
             continue
+        linkno = normalise_linkno(row[link_col])
+        if linkno is None:
+            raise ValueError(f"LINKNO inválido en metadata: {row[link_col]!r}")
         records[linkno] = {
             key: row[col] if col and col in row.index else None
             for key, col in mapping.items()
@@ -238,7 +245,7 @@ def _geoglows_outlet(linkno: str, metadata_table_path: str | None) -> tuple[floa
         except TypeError:
             lat, lon = geoglows.streams.river_to_latlon(int(linkno))
         return float(lat), float(lon)
-    except Exception as exc:  # pragma: no cover - depends on remote/package cache
+    except (ImportError, AttributeError, TypeError, ValueError, OSError, KeyError, IndexError) as exc:
         LOG.warning("river_to_latlon falló para %s: %s", linkno, exc)
         return None
 
@@ -272,7 +279,9 @@ def load_network(args: argparse.Namespace) -> tuple[DirectedRiverNetwork, gpd.Ge
         raw_link = row[link_col]
         if pd.isna(raw_link):
             continue
-        linkno = str(int(float(raw_link)))
+        linkno = normalise_linkno(raw_link)
+        if linkno is None:
+            raise ValueError(f"LINKNO inválido en streams: {raw_link!r}")
         meta_row = meta.get(linkno, {})
         dsl_candidates = []
         if dsl_col and pd.notna(row[dsl_col]):
@@ -372,7 +381,7 @@ def candidate_outlets_for_zone(
     try:
         positions = outlets.sindex.query(query_box, predicate="intersects")
         subset = outlets.iloc[list(positions)]
-    except Exception:
+    except (AttributeError, TypeError, ValueError, GEOSException):
         subset = outlets[outlets.geometry.intersects(query_box)]
     return subset["river_id"].astype(str).tolist()
 
@@ -381,7 +390,7 @@ def zone_crossing_linknos(streams: gpd.GeoDataFrame, zone_geometry: Any) -> list
     try:
         positions = streams.sindex.query(zone_geometry, predicate="intersects")
         subset = streams.iloc[list(positions)]
-    except Exception:
+    except (AttributeError, TypeError, ValueError, GEOSException):
         subset = streams[streams.geometry.intersects(zone_geometry)]
     return subset["river_id"].astype(str).tolist()
 
@@ -445,6 +454,7 @@ def evaluate_zone(
             "requires_travel_time_validation": decision["requires_travel_time_validation"],
             "travel_time_h": None,
             "topology_proven": bool(route.found),
+            "database_insert_eligible": decision["database_insert_eligible"],
             "outlet_inside": outlet_inside,
             "crossing_linknos_in_zone": ";".join(crossing_ids),
             "path_linknos": ";".join(route.path_linknos),
@@ -531,6 +541,7 @@ def evaluate_zone(
                 "requires_travel_time_validation": False,
                 "travel_time_h": None,
                 "topology_proven": False,
+                "database_insert_eligible": False,
                 "outlet_inside": False,
                 "crossing_linknos_in_zone": ";".join(crossing_ids),
                 "path_linknos": "",
@@ -578,7 +589,7 @@ def write_outputs(
 
 
 def insert_pending_rows(engine, rows: list[dict[str, Any]], args: argparse.Namespace) -> dict[str, int]:
-    """Insert only proven pairs, and always with the fail-safe DB state."""
+    """Insert explicit candidates with the real uniqueness constraint."""
     table = qualified_table(args.mapping_schema, args.mapping_table)
     inserted = 0
     skipped = 0
@@ -589,12 +600,8 @@ def insert_pending_rows(engine, rows: list[dict[str, Any]], args: argparse.Names
         "source_network_version, notes) "
         "VALUES (:mapping_id, :zone_id, :river_id, :relation_type, :distance_km, "
         ":network_distance_km, NULL, :contributing_area_fraction, :strahler_order, "
-        "'low', 'pending', NULL, NULL, FALSE, :source_network_version, :notes)"
-    )
-    exists_sql = text(
-        f"SELECT 1 FROM {table} WHERE zone_id=:zone_id AND river_id=:river_id "
-        "AND source_network_version=:source_network_version "
-        "AND validation_status <> 'rejected' LIMIT 1"
+        "'low', 'pending', NULL, NULL, FALSE, :source_network_version, :notes) "
+        "ON CONFLICT (zone_id, river_id, relation_type) DO NOTHING"
     )
     with engine.begin() as connection:
         for row in rows:
@@ -602,19 +609,13 @@ def insert_pending_rows(engine, rows: list[dict[str, Any]], args: argparse.Names
             if record is None:
                 skipped += 1
                 continue
-            # zone_id in the SOAT schema is normally UUID; retain non-UUID IDs
-            # only when the deployed zones table uses a non-UUID key.
-            try:
-                record["zone_id"] = uuid.UUID(str(record["zone_id"]))
-            except (ValueError, TypeError, AttributeError):
-                pass
-            exists = connection.execute(exists_sql, record).first()
-            if exists:
-                skipped += 1
-                continue
+            record["zone_id"] = uuid.UUID(record["zone_id"])
             record["mapping_id"] = uuid.uuid4()
-            connection.execute(insert_sql, record)
-            inserted += 1
+            result = connection.execute(insert_sql, record)
+            if result.rowcount == 1:
+                inserted += 1
+            else:
+                skipped += 1
     return {"inserted": inserted, "skipped": skipped}
 
 
@@ -623,8 +624,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--db-url", default=os.getenv("DATABASE_URL"), help="SQLAlchemy PostgreSQL URL; default DATABASE_URL")
     parser.add_argument("--zones-schema", default="public")
     parser.add_argument("--zones-table", default="zones")
-    parser.add_argument("--zone-id-column", default="zone_id")
-    parser.add_argument("--zone-code-column", default="zone_code")
+    parser.add_argument("--zone-id-column", default="id")
+    parser.add_argument("--zone-code-column", default="code")
     parser.add_argument("--zone-geom-column", default="geom")
     parser.add_argument("--zone-codes", nargs="+", default=DEFAULT_ZONE_CODES)
     parser.add_argument("--streams-file", required=True, help="GEOGLOWS streams_{vpu}.gpkg with line geometry and LINKNO/DSLINKNO")

@@ -146,11 +146,14 @@ solo cuando el outlet del tramo cae dentro del polígono; en las demás zonas (y
 cruzan varias zonas) se necesita una **capa de correspondencia tramo-río → zona** (p. ej. un outlet
 representativo por zona validado por hidrólogos). El test `test_geoglows.py` verifica la asociación
 del pronóstico a 3-6 h para **GYE-NOBOL-01**, cuyo outlet sí cae dentro del polígono existente.
-El conector `app/ingestor/geoglows.py` ya implementa cliente real y mock, y la semilla
-`backend/data/hydrology_seed.json` contiene candidatos `pending` para las cinco zonas con outlet
-dentro. **El canal predictivo sigue deshabilitado** con
-`enable_geoglows_predictive_channel=false`; primero deben validarse la correspondencia
-tramo–zona y los umbrales. Véase `docs/DISENO_HIDROLOGICO.md`.
+El conector `app/ingestor/geoglows.py` ya implementa cliente real y mock. La semilla
+`backend/data/hydrology_seed.json` contiene cinco candidatos `pending`, con confianza `low`,
+`activation_allowed=false` y `source_network_version=NULL` porque no se inventó una versión inmutable
+de la red. El paquete `soat_ec_reach_mapping` genera un CSV de evidencia en un entorno GIS aislado;
+`backend/scripts/load_reach_mapping_evidence.py` lo importa después de revisión, exige elegibilidad
+explícita y fuerza `low`/`pending`, sin activación ni tiempo de viaje. **El canal predictivo sigue
+deshabilitado** con `enable_geoglows_predictive_channel=false`; primero deben validarse la
+correspondencia tramo–zona y los umbrales. Véase `docs/DISENO_HIDROLOGICO.md`.
 
 ## Curvas INAMHI, NWLF y calibración probabilística (incorporado del informe hidrológico)
 

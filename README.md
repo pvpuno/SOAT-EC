@@ -45,10 +45,13 @@ Roles: `viewer` (lee) < `operator` (+ auditoría) < `approver` (aprueba/rechaza)
   separación entre umbral físico y prioridad de respuesta con `vuln_weight` por zona y default global,
   conector GEOGLOWS con mock y fixtures,
   control de calidad de ensamble, inversión acotada de curvas, auditoría `forecast_evaluations` y
-  semilla de correspondencias candidatas.
+  semilla de correspondencias candidatas. El paquete `soat_ec_reach_mapping` genera evidencia GIS en
+  un entorno aislado; `backend/scripts/load_reach_mapping_evidence.py` importa su CSV revisado con
+  validaciones independientes, deduplicación idempotente y estado siempre `low`/`pending`.
 - **Bloqueado:** el canal predictivo está deshabilitado con
   `enable_geoglows_predictive_channel=false`. No consulta GEOGLOWS ni genera alertas mientras esté
-  apagado. Las cinco correspondencias iniciales están `pending` y con `activation_allowed=false`.
+  apagado. Las cinco correspondencias iniciales están `pending`, con confianza `low`,
+  `activation_allowed=false` y versión de red sin inventar.
 - **Requiere validación externa:** correspondencias tramo–zona, tiempos de viaje, umbrales
   hidrológicos, datum y vigencia de las curvas INAMHI, y calibración local del umbral de excedencia
   del 40 %. Las zonas ESM-ESMER-01, ESM-RVERD-01, ESM-QUINI-01 y MAN-PORTO-01 quedan

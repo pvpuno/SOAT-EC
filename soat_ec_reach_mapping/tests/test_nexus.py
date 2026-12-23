@@ -1,8 +1,7 @@
 import geopandas as gpd
 import pytest
-from shapely.geometry import Point
-
 from scripts.compute_zone_reach_mapping import load_nexus_downstream
+from shapely.geometry import Point
 
 
 def test_nexus_uslinknos_is_inverted_to_linkno_downstream(tmp_path):

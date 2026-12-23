@@ -17,7 +17,7 @@ python -m pip install --upgrade pip
 pip install -e '.[test]'
 ```
 
-O instale `requirements.txt`.
+O instale `requirements.txt`. Use un entorno virtual exclusivamente para este paquete: sus dependencias GIS y el paquete Python `app` no deben instalarse junto con el backend SOAT-EC. El backend importa el CSV con SQLAlchemy y no necesita GeoPandas ni GEOGLOWS GIS.
 
 ## 2. Preparar GEOGLOWS GIS
 
@@ -41,8 +41,8 @@ La capa de streams puede incluir atributos de orden y áreas (`strmOrder`, `USCo
 El script asume por defecto:
 
 - tabla `public.zones`;
-- PK `zone_id`;
-- código de zona `zone_code`;
+- PK `id` (UUID);
+- código de zona `code`;
 - geometría `geom` en SRID 4326;
 - tabla de salida `public.zone_reach_mapping`, que ya existe.
 
@@ -87,7 +87,7 @@ Archivos generados:
 
 | Archivo | Contenido |
 |---|---|
-| `zone_reach_candidates.csv` | Una fila por par zona–outlet candidato; incluye clasificación, métricas, ruta LINKNO, motivo y siguiente acción |
+| `zone_reach_candidates.csv` | Una fila por par zona–outlet candidato; incluye clasificación, métricas, ruta LINKNO, elegibilidad explícita de inserción, motivo y siguiente acción |
 | `zone_summary.csv` | Estado agregado por zona y radio usado |
 | `zone_reach_candidates.geojson` | Puntos outlet para revisión en QGIS |
 | `zone_reach_routes.geojson` | Geometría de la cadena de línea central recorrida hasta la zona |
@@ -95,29 +95,23 @@ Archivos generados:
 
 Los archivos GeoJSON se pueden cargar en QGIS junto con `zones`. El GeoJSON de candidatos representa puntos outlet; el de rutas representa segmentos recorridos, no perímetros de inundación.
 
-## 5. Insertar evidencia demostrada (opcional)
+## 5. Revisar el CSV e importar evidencia al backend
 
-Después de revisar los CSV/GeoJSON, ejecutar con `--insert`:
+El modo predeterminado es read-only: genera evidencia y no escribe en `zone_reach_mapping`. El archivo `zone_reach_candidates.csv` incluye `topology_proven` y `database_insert_eligible`; esta última marca debe ser `true` solo para una ruta topológica demostrada clasificada como `inside`, `upstream` o `shared`.
+
+Revise el CSV/GeoJSON en QGIS y documente la versión inmutable de la red. Después, desde el entorno del backend, importe el archivo revisado:
 
 ```bash
-python scripts/compute_zone_reach_mapping.py \
-  --streams-file data/geoglows/streams_<VPU>.gpkg \
-  --metadata-file data/geoglows/package-metadata-table.parquet \
-  --network-version 'GEOGLOWS_RFSv2_<fecha-descarga>_<VPU>' \
-  --insert \
-  --out-dir output/reach_mapping
+cd backend
+python scripts/load_reach_mapping_evidence.py \
+  ../soat_ec_reach_mapping/output/reach_mapping/zone_reach_candidates.csv
 ```
 
-El insert:
+El importador backend no instala ni importa GeoPandas. Exige las columnas `zone_code`, `river_id`, `relation_type`, `base_relation_type`, `inlet_linkno`, `path_linknos`, `topology_proven`, `database_insert_eligible` y `source_network_version`; usa `zones.code` y `zones.id` reales y valida que, si se incluye `zone_id`, coincida con la zona. Solo procesa filas con ambos indicadores `true`, con una cadena de evidencia coherente: `inlet_linkno` debe pertenecer a `path_linknos` y la relación base debe coincidir con `inside`/`upstream` (o ser conservada en `shared`). Las filas `pending_review`, `no_geoglows` o sin elegibilidad explícita se omiten; una fila elegible con IDs, números, evidencia o versión inválidos detiene la importación antes de escribir.
 
-- solo considera pares con ruta topológica demostrada (`inside`, `upstream`, `shared`);
-- omite `pending_review` y `no_geoglows`, porque no son valores del ENUM de `zone_reach_mapping`;
-- escribe `confidence='low'`, `validation_status='pending'`, `activation_allowed=false`;
-- escribe `travel_time_h=NULL`;
-- conserva la relación base, método de área y razón en `notes`;
-- evita duplicados por `(zone_id, river_id, source_network_version)` cuando ya existe una fila no rechazada.
+En cada fila insertada se fuerza `confidence='low'`, `validation_status='pending'`, `validated_by=NULL`, `validated_at=NULL`, `travel_time_h=NULL` y `activation_allowed=false`, aunque el CSV contenga otros valores. La deduplicación usa la restricción real `(zone_id, river_id, relation_type)` con `ON CONFLICT DO NOTHING`; no se ejecutan `UPDATE` ni se aprueban correspondencias. La carga es atómica por archivo y es idempotente.
 
-No ejecuta `UPDATE`, no elimina filas y nunca inserta `approved` ni `activation_allowed=true`. Revise permisos de base de datos y haga backup antes de cualquier escritura operacional.
+La opción `--insert` del script GIS conserva una ruta directa con los mismos guards, pero no es el flujo recomendado: para auditoría y separación de entornos use el CSV y el importador backend.
 
 ## 6. Tests
 
@@ -133,14 +127,15 @@ Los tests sintéticos cubren outlet inside, outlet cercano sin conectividad, ups
 2. Comparar cobertura de VPU y resolver todos los `DSLINKNO` colgantes relevantes.
 3. Ejecutar en read-only.
 4. Abrir puntos/rutas/polígonos en QGIS y revisar los candidatos primarios y secundarios.
-5. Solicitar a INAMHI/SNGR la estación, serie, datum, curva vigente y documentación NWLF.
-6. Estimar `travel_time_h` solo con hidrogramas o modelo de tránsito calibrado.
-7. Un hidrólogo/revisor institucional registra aprobación en un flujo separado.
+5. Importar el CSV revisado con el comando de la sección 5; la importación no equivale a validación hidrológica.
+6. Solicitar a INAMHI/SNGR la estación, serie, datum, curva vigente y documentación NWLF.
+7. Estimar `travel_time_h` solo con hidrogramas o modelo de tránsito calibrado.
+8. Un hidrólogo/revisor institucional registra aprobación en un flujo separado.
 
 ## 8. Limitación funcional relevante
 
 La `contributing_area_fraction` de la salida es conservadora: el denominador se toma en el outlet del primer reach que intersecta el polígono, porque los atributos de áreas en los nodos de inicio/fin no definen el área exacta en un punto intermedio del segmento. Para exactitud puntual se requieren áreas incrementales, catchments adecuados o un nodo de red en el cruce. El campo de salida no debe presentarse como exactitud hidrológica de campo.
 
-## 9. Compatibilidad verificada
+## 9. Entornos y verificación
 
-El código está escrito para Python 3.12+ y evita APIs exclusivas de 3.13. En el entorno de generación de este paquete, los tests se ejecutaron con Python 3.13.5 (11 tests aprobados); no se dispuso de un intérprete Python 3.12 para una segunda ejecución. Antes de desplegar en el backend SOAT-EC, ejecutar `pytest` dentro del entorno Python 3.12 de la aplicación.
+El código está escrito para Python 3.12+ y evita APIs exclusivas de 3.13. Ejecute `pytest` en el entorno virtual aislado de este paquete; los tests sintéticos no requieren red GEOGLOWS ni datos GIS de producción. La ejecución GIS con VPU reales y la importación PostGIS deben verificarse por separado antes de usar evidencia operativa.

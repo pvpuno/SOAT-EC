@@ -1,6 +1,5 @@
-from shapely.geometry import Point, box
-
 from app.hydrology.network import outlet_distance_to_zone_km
+from shapely.geometry import Point, box
 
 
 def test_inside_outlet_distance_is_exactly_zero():

@@ -31,6 +31,8 @@ def test_semilla_solo_cinco_correspondencias_pendientes_y_cobertura_completa(s):
     zones = {s.get(Zone, mapping.zone_id).code for mapping in mappings}
     assert zones == MAPPED_ZONES
     assert all(mapping.validation_status == "pending" for mapping in mappings)
+    assert all(mapping.confidence == "low" for mapping in mappings)
+    assert all(mapping.source_network_version is None for mapping in mappings)
     assert all(mapping.activation_allowed is False for mapping in mappings)
     assert all(mapping.travel_time_h is None for mapping in mappings)
 

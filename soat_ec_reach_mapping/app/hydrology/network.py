@@ -6,9 +6,12 @@ zone. Euclidean outlet distance is never substituted for network distance.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from math import isfinite
-from typing import Any, Iterable
+from typing import Any
+from uuid import UUID
 
 from pyproj import CRS, Geod, Transformer
 from shapely.geometry import (
@@ -25,20 +28,44 @@ GEOD = Geod(ellps="WGS84")
 
 def normalise_linkno(value: Any) -> str | None:
     """Normalise integer-like LINKNO/DSLINKNO values without inventing IDs."""
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
     try:
-        if value != value:  # NaN
-            return None
-    except Exception:
-        pass
-    try:
-        number = int(float(value))
-    except (TypeError, ValueError, OverflowError):
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, TypeError, ValueError):
         return None
+    if not number.is_finite() or number != number.to_integral_value():
+        return None
+    number = int(number)
     if number <= 0:
         return None
     return str(number)
+
+
+def normalise_strahler_order(value: Any) -> int | None:
+    """Return an integer Strahler order without truncating source metadata."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if not number.is_finite() or number != number.to_integral_value():
+        return None
+    number = int(number)
+    if not 0 <= number <= 32767:
+        return None
+    return number
+
+
+def normalise_zone_id(value: Any) -> str | None:
+    """Return a canonical UUID for the SOAT zones primary key."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return str(UUID(str(value).strip()))
+    except (ValueError, TypeError, AttributeError):
+        return None
 
 
 def _as_point(value: Any) -> Point | None:
@@ -226,23 +253,22 @@ class Reach:
         areasqkm: Any = None,
         us_cont_area_km2: Any = None,
         ds_cont_area_km2: Any = None,
-    ) -> "Reach":
+    ) -> Reach:
         def numeric(value: Any) -> float | None:
-            try:
-                if value is None or value != value:
-                    return None
-                value = float(value)
-                return value if isfinite(value) and value >= 0 else None
-            except (TypeError, ValueError):
+            if value is None or isinstance(value, bool):
                 return None
+            try:
+                number = float(value)
+            except (TypeError, ValueError, OverflowError):
+                return None
+            return number if isfinite(number) and number >= 0 else None
 
-        order_value = numeric(strahler_order)
         return cls(
             linkno=normalise_linkno(linkno) or "",
             dslinkno=normalise_linkno(dslinkno),
             geometry=geometry,
             outlet=_as_point(outlet),
-            strahler_order=int(order_value) if order_value is not None else None,
+            strahler_order=normalise_strahler_order(strahler_order),
             areasqkm=numeric(areasqkm),
             us_cont_area_km2=numeric(us_cont_area_km2),
             ds_cont_area_km2=numeric(ds_cont_area_km2),
@@ -499,7 +525,19 @@ class DirectedRiverNetwork:
         )
 
 
-def classify_pair(
+INSERTABLE_RELATIONS = {"inside", "upstream", "shared"}
+
+
+def is_insertable_candidate(row: dict[str, Any]) -> bool:
+    """Return whether a row has explicit, fail-closed persistence eligibility."""
+    return bool(
+        row.get("topology_proven") is True
+        and row.get("database_insert_eligible") is True
+        and row.get("relation_type") in INSERTABLE_RELATIONS
+    )
+
+
+def _classify_pair(
     *,
     distance_km: float,
     outlet_inside: bool,
@@ -583,6 +621,26 @@ def classify_pair(
     }
 
 
+def classify_pair(
+    *,
+    distance_km: float,
+    outlet_inside: bool,
+    route: RouteTrace,
+    area_fraction_threshold_long_range: float = 0.05,
+) -> dict[str, Any]:
+    """Classify a pair and explicitly mark whether it is persistible evidence."""
+    decision = _classify_pair(
+        distance_km=distance_km,
+        outlet_inside=outlet_inside,
+        route=route,
+        area_fraction_threshold_long_range=area_fraction_threshold_long_range,
+    )
+    decision["database_insert_eligible"] = bool(
+        route.found and decision["relation_type"] in {"inside", "upstream"}
+    )
+    return decision
+
+
 def apply_shared_relation(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Mark repeated topologically proven river IDs as shared across zones.
 
@@ -591,13 +649,14 @@ def apply_shared_relation(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     zones_by_river: dict[str, set[str]] = {}
     for row in rows:
-        if row.get("topology_proven") and row.get("river_id"):
+        if is_insertable_candidate(row) and row.get("river_id") and row.get("zone_code"):
             zones_by_river.setdefault(str(row["river_id"]), set()).add(str(row["zone_code"]))
     for row in rows:
         river_id = str(row.get("river_id") or "")
-        if row.get("topology_proven") and len(zones_by_river.get(river_id, set())) > 1:
+        if is_insertable_candidate(row) and len(zones_by_river.get(river_id, set())) > 1:
             row["base_relation_type"] = row.get("base_relation_type") or row.get("relation_type")
             row["relation_type"] = "shared"
+            row["database_insert_eligible"] = True
             row["reason"] = (row.get("reason", "") + " Same river reach is topologically associated with multiple zones.").strip()
             row["requires_travel_time_validation"] = row.get("base_relation_type") == "upstream"
             row["ambiguous"] = True
@@ -617,7 +676,8 @@ def mark_primary_and_conflicts(
     """
     by_zone: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        if row.get("topology_proven"):
+        row["primary_candidate"] = False
+        if is_insertable_candidate(row) and row.get("zone_code"):
             by_zone.setdefault(str(row["zone_code"]), []).append(row)
     for zone_rows in by_zone.values():
         zone_rows.sort(
@@ -645,15 +705,85 @@ def mark_primary_and_conflicts(
     return rows
 
 
+def _record_number(
+    value: Any, *, maximum: Decimal | None = None
+) -> Decimal | None:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, bool):
+        return None
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if not number.is_finite() or number < 0:
+        return None
+    if maximum is not None and number > maximum:
+        return None
+    return number
+
+
+def _blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _evidence_path(value: Any) -> list[str] | None:
+    if isinstance(value, str):
+        raw_values = value.split(";")
+    elif isinstance(value, (list, tuple)):
+        raw_values = value
+    else:
+        return None
+    path: list[str] = []
+    for raw_value in raw_values:
+        if _blank(raw_value):
+            continue
+        linkno = normalise_linkno(raw_value)
+        if linkno is None:
+            return None
+        path.append(linkno)
+    return path or None
+
+
 def safe_database_record(row: dict[str, Any], *, source_network_version: str) -> dict[str, Any] | None:
-    """Build a pending-only database record; unresolved labels are CSV-only."""
-    if not row.get("topology_proven"):
+    """Build a validated pending-only record; unresolved rows remain CSV-only."""
+    if not is_insertable_candidate(row) or not isinstance(source_network_version, str):
         return None
-    relation_type = row.get("relation_type")
-    if relation_type not in {"inside", "upstream", "shared"}:
+    source_version = source_network_version.strip()
+    if not source_version or len(source_version) > 100:
         return None
-    if not row.get("zone_id") or not row.get("river_id"):
+    zone_id = normalise_zone_id(row.get("zone_id"))
+    river_id = normalise_linkno(row.get("river_id"))
+    if zone_id is None or river_id is None or len(river_id) > 9:
         return None
+    relation_type = row["relation_type"]
+    base_relation = row.get("base_relation_type")
+    inlet_linkno = normalise_linkno(row.get("inlet_linkno"))
+    path = _evidence_path(row.get("path_linknos"))
+    if base_relation not in {"inside", "upstream"} or inlet_linkno is None or path is None:
+        return None
+    if relation_type != "shared" and relation_type != base_relation:
+        return None
+    if inlet_linkno not in path:
+        return None
+
+    numbers: dict[str, Decimal | None] = {}
+    for field_name, maximum in (
+        ("distance_km", None),
+        ("network_distance_km", None),
+        ("contributing_area_fraction", Decimal(1)),
+    ):
+        raw_value = row.get(field_name)
+        number = _record_number(raw_value, maximum=maximum)
+        if not _blank(raw_value) and number is None:
+            return None
+        numbers[field_name] = number
+
+    raw_strahler = row.get("strahler_order")
+    strahler_order = normalise_strahler_order(raw_strahler)
+    if not _blank(raw_strahler) and strahler_order is None:
+        return None
+
     notes = (
         f"base_relation_type={row.get('base_relation_type')}; "
         f"inlet_LINKNO={row.get('inlet_linkno')}; "
@@ -663,19 +793,19 @@ def safe_database_record(row: dict[str, Any], *, source_network_version: str) ->
         f"reason={row.get('reason')}"
     )
     return {
-        "zone_id": row["zone_id"],
-        "river_id": str(row["river_id"]),
-        "relation_type": relation_type,
-        "distance_km": row.get("distance_km"),
-        "network_distance_km": row.get("network_distance_km"),
+        "zone_id": zone_id,
+        "river_id": river_id,
+        "relation_type": row["relation_type"],
+        "distance_km": numbers["distance_km"],
+        "network_distance_km": numbers["network_distance_km"],
         "travel_time_h": None,
-        "contributing_area_fraction": row.get("contributing_area_fraction"),
-        "strahler_order": row.get("strahler_order"),
+        "contributing_area_fraction": numbers["contributing_area_fraction"],
+        "strahler_order": strahler_order,
         "confidence": "low",
         "validation_status": "pending",
         "validated_by": None,
         "validated_at": None,
         "activation_allowed": False,
-        "source_network_version": source_network_version,
+        "source_network_version": source_version,
         "notes": notes,
     }
