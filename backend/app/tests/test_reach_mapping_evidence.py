@@ -1,11 +1,9 @@
 import csv
-import sys
 from types import SimpleNamespace
-from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from app.db.models import Zone, ZoneReachMapping
 from app.db.reach_mapping import (
@@ -120,111 +118,17 @@ def test_database_loader_is_idempotent_and_ignores_activation_fields(s, tmp_path
         writer.writeheader()
         writer.writerow(row)
 
-    print(f"DIAG_CSV_ROW {row}", file=sys.stderr)
-    original_parse = parse_evidence_row
-
-    def traced_parse(row, zones):
-        print(f"DIAG_PARSE_INPUT {row}", file=sys.stderr)
-        parsed = original_parse(row, zones)
-        print(f"DIAG_PARSE_OUTPUT {parsed}", file=sys.stderr)
-        return parsed
-
-    class TraceScalars:
-        def __init__(self, rows):
-            self._rows = rows
-
-        def all(self):
-            return [row[0] for row in self._rows]
-
-    class TraceResult:
-        def __init__(self, result):
-            self.rowcount = result.rowcount
-            self._rows = result.all() if result.returns_rows else []
-            print(
-                f"DIAG_INSERT_RESULT rowcount={self.rowcount} returned_rows={self._rows}",
-                file=sys.stderr,
-            )
-
-        def all(self):
-            return self._rows
-
-        def scalars(self):
-            return TraceScalars(self._rows)
-
-    class TraceSession:
-        def __init__(self, session):
-            self._session = session
-
-        def scalars(self, *args, **kwargs):
-            return self._session.scalars(*args, **kwargs)
-
-        def execute(self, statement, *args, **kwargs):
-            is_mapping_insert = "INSERT INTO zone_reach_mapping" in str(statement).upper()
-            params = {
-                "zone_id": zone.id,
-                "river_id": row["river_id"],
-                "relation_type": row["relation_type"],
-            }
-            count_query = text(
-                "SELECT COUNT(*) FROM zone_reach_mapping "
-                "WHERE zone_id=:zone_id AND river_id=:river_id "
-                "AND relation_type=:relation_type"
-            )
-            if is_mapping_insert:
-                print(f"DIAG_INSERT_STATEMENT {statement}", file=sys.stderr)
-                zone_before = self._session.execute(
-                    text("SELECT 1 FROM zones WHERE id=:zone_id"),
-                    {"zone_id": zone.id},
-                ).first()
-                count_before = self._session.execute(count_query, params).scalar()
-                print(f"DIAG_ZONE_BEFORE {zone_before}", file=sys.stderr)
-                print(f"DIAG_COUNT_BEFORE {count_before}", file=sys.stderr)
-            result = self._session.execute(statement, *args, **kwargs)
-            if not is_mapping_insert:
-                return result
-            traced = TraceResult(result)
-            zone_after = self._session.execute(
-                text("SELECT 1 FROM zones WHERE id=:zone_id"),
-                {"zone_id": zone.id},
-            ).first()
-            count_after = self._session.execute(count_query, params).scalar()
-            row_after = self._session.execute(
-                text(
-                    "SELECT * FROM zone_reach_mapping "
-                    "WHERE zone_id=:zone_id AND river_id=:river_id "
-                    "AND relation_type=:relation_type"
-                ),
-                params,
-            ).mappings().all()
-            print(f"DIAG_ZONE_AFTER {zone_after}", file=sys.stderr)
-            print(f"DIAG_COUNT_AFTER {count_after}", file=sys.stderr)
-            print(f"DIAG_ROW_AFTER {row_after}", file=sys.stderr)
-            return traced
-
-        def commit(self):
-            return self._session.commit()
-
-        def rollback(self):
-            return self._session.rollback()
-
-    def traced_load(session, csv_path):
-        result = load_reach_mapping_evidence(session, csv_path)
-        print(f"DIAG_LOADER_RESULT {result}", file=sys.stderr)
-        return result
-
-    trace_session = TraceSession(s)
-    with patch("app.db.reach_mapping.parse_evidence_row", new=traced_parse):
-        assert traced_load(trace_session, path) == {"mappings": 1, "skipped": 0}
-        mapping = s.scalar(
-            select(ZoneReachMapping).where(
-                ZoneReachMapping.zone_id == zone.id,
-                ZoneReachMapping.river_id == "999999999",
-            )
+    assert load_reach_mapping_evidence(s, path) == {"mappings": 1, "skipped": 0}
+    mapping = s.scalar(
+        select(ZoneReachMapping).where(
+            ZoneReachMapping.zone_id == zone.id,
+            ZoneReachMapping.river_id == "999999999",
         )
-        assert mapping.confidence == "low"
-        assert mapping.validation_status == "pending"
-        assert mapping.activation_allowed is False
-        assert mapping.travel_time_h is None
-        assert mapping.validated_by is None
-        assert mapping.validated_at is None
-        assert traced_load(trace_session, path) == {"mappings": 0, "skipped": 1}
+    )
+    assert mapping.confidence == "low"
+    assert mapping.validation_status == "pending"
+    assert mapping.activation_allowed is False
+    assert mapping.travel_time_h is None
+    assert mapping.validated_by is None
+    assert mapping.validated_at is None
+    assert load_reach_mapping_evidence(s, path) == {"mappings": 0, "skipped": 1}
