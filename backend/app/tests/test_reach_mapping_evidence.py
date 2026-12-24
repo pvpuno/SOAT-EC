@@ -6,7 +6,6 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.sql.dml import Insert
 
 from app.db.models import Zone, ZoneReachMapping
 from app.db.reach_mapping import (
@@ -160,10 +159,7 @@ def test_database_loader_is_idempotent_and_ignores_activation_fields(s, tmp_path
             return self._session.scalars(*args, **kwargs)
 
         def execute(self, statement, *args, **kwargs):
-            is_mapping_insert = (
-                isinstance(statement, Insert)
-                and statement.table.name == "zone_reach_mapping"
-            )
+            is_mapping_insert = "INSERT INTO zone_reach_mapping" in str(statement).upper()
             params = {
                 "zone_id": zone.id,
                 "river_id": row["river_id"],
