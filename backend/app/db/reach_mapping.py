@@ -213,11 +213,10 @@ def load_reach_mapping_evidence(session: Session, path: Path) -> dict[str, int]:
                     index_elements=["zone_id", "river_id", "relation_type"]
                 )
             )
-            # INSERT ... RETURNING may report rowcount=-1; count returned rows
-            # to distinguish inserts from ON CONFLICT DO NOTHING conflicts.
-            inserted_rows = result.scalars().all()
-            inserted += len(inserted_rows)
-            skipped += 1 - len(inserted_rows)
+            if result.rowcount == 1:
+                inserted += 1
+            else:
+                skipped += 1
         session.commit()
     except Exception:
         session.rollback()
