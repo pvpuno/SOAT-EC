@@ -8,8 +8,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import insert, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import Zone, ZoneReachMapping
@@ -205,17 +205,27 @@ def load_reach_mapping_evidence(session: Session, path: Path) -> dict[str, int]:
     inserted = 0
     try:
         for record in unique.values():
-            values = {key: value for key, value in record.items() if key != "zone_code"}
-            result = session.execute(
-                insert(ZoneReachMapping)
-                .values(**values)
-                .on_conflict_do_nothing(
-                    index_elements=["zone_id", "river_id", "relation_type"]
+            record_dict = {
+                key: value for key, value in record.items() if key != "zone_code"
+            }
+            existing = session.scalar(
+                select(ZoneReachMapping.mapping_id).where(
+                    ZoneReachMapping.zone_id == record["zone_id"],
+                    ZoneReachMapping.river_id == record["river_id"],
+                    ZoneReachMapping.relation_type == record["relation_type"],
                 )
             )
-            if result.rowcount == 1:
+            if existing is not None:
+                skipped += 1
+                continue
+            # psycopg + SQLAlchemy pueden reportar rowcount=-1 y RETURNING vacío
+            # con ON CONFLICT DO NOTHING; SELECT previo + IntegrityError es portable.
+            try:
+                with session.begin_nested():
+                    session.execute(insert(ZoneReachMapping).values(**record_dict))
+                    session.flush()
                 inserted += 1
-            else:
+            except IntegrityError:
                 skipped += 1
         session.commit()
     except Exception:
